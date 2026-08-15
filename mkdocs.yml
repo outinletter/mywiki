@@ -1,0 +1,100 @@
+site_name: Personal Knowledge Wiki
+
+site_description: >
+  A personal knowledge base continuously organized from everyday questions,
+  research, decisions, and accumulated knowledge.
+
+site_author: Personal Knowledge Wiki
+
+# Set this after your Cloudflare Pages domain is known.
+# Example:
+# site_url: https://your-wiki.pages.dev
+
+docs_dir: docs
+site_dir: site
+
+theme:
+  name: material
+  language: en
+
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+  font: false
+
+plugins:
+  - search
+
+markdown_extensions:
+
+  - admonition
+
+  - attr_list
+
+  - tables
+
+  - footnotes
+
+  - toc:
+      permalink: true
+
+  - pymdownx.details
+
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+
+  - pymdownx.superfences
+
+  - pymdownx.tabbed:
+      alternate_style: true
+
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+  - pymdownx.tilde
+
+nav:
+
+  - Home: index.md
+
+  - Topics:
+      - Automotive: topics/automotive/index.md
+      - Travel: topics/travel/index.md
+      - Technology: topics/technology/index.md
+      - Development: topics/development/index.md
+      - Finance: topics/finance/index.md
+      - Insurance: topics/insurance/index.md
+      - Aviation:
+          - Overview: topics/aviation/index.md
+          - Aviation Safety: topics/aviation/safety.md
+      - Health: topics/health/index.md
+      - Lifestyle: topics/lifestyle/index.md
+      - Food: topics/food/index.md
+      - History: topics/history/index.md
+      - Entertainment: topics/entertainment/index.md
+
+  - Questions: questions/index.md
+
+  - Decisions: decisions/index.md
+
+extra:
+  generator: false
+
+extra_css:
+  - stylesheets/extra.css
+
+exclude_docs: |
+  .DS_Store
+  Thumbs.db
+  drafts/
+  private/
+  _private/

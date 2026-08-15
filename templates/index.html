@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyPersonalWiki - 개인 지식 위키</title>
+    <style>
+        :root {
+            --bg-primary: #0f1117;
+            --bg-secondary: #1a1d27;
+            --bg-tertiary: #252833;
+            --text-primary: #e4e6eb;
+            --text-secondary: #8b8fa3;
+            --text-muted: #636878;
+            --accent: #58a6ff;
+            --accent-hover: #79b8ff;
+            --border: #30353d;
+            --success: #3fb950;
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.6;
+            min-height: 100vh;
+        }
+        
+        .header {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        
+        .logo {
+            font-size: 1.25rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .logo-icon {
+            width: 28px;
+            height: 28px;
+            background: var(--accent);
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--bg-primary);
+        }
+        
+        .nav { display: flex; gap: 8px; }
+        
+        .nav a {
+            padding: 8px 16px;
+            border-radius: 6px;
+            color: var(--text-secondary);
+            text-decoration: none;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+        
+        .nav a:hover, .nav a.active {
+            background: var(--bg-tertiary);
+            color: var(--accent);
+        }
+        
+        .main {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 32px 24px;
+        }
+        
+        .hero {
+            text-align: center;
+            padding: 48px 24px;
+            background: linear-gradient(180deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 32px;
+        }
+        
+        .hero h1 {
+            font-size: 2.2rem;
+            margin-bottom: 12px;
+            background: linear-gradient(135deg, var(--accent) 0%, #7ee787 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        
+        .hero p { color: var(--text-secondary); max-width: 500px; margin: 0 auto; }
+        
+        .search-box {
+            display: flex;
+            gap: 12px;
+            max-width: 500px;
+            margin: 24px auto;
+        }
+        
+        .search-input {
+            flex: 1;
+            padding: 12px 16px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 1rem;
+        }
+        
+        .search-input:focus { outline: none; border-color: var(--accent); }
+        
+        .btn {
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .btn-primary {
+            background: var(--accent);
+            color: var(--bg-primary);
+        }
+        
+        .btn-primary:hover { background: var(--accent-hover); }
+        
+        .card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 16px;
+        }
+        
+        .card-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 12px;
+            color: var(--text-primary);
+        }
+        
+        .topic-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+        }
+        
+        .topic-category {
+            margin-bottom: 32px;
+        }
+        
+        .topic-cat-title {
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--accent);
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .topic-items {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        
+        .topic-tag {
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+        
+        .topic-tag:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+        
+        .question-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        
+        .question-item {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px 20px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        
+        .question-item:hover {
+            border-color: var(--accent);
+        }
+        
+        .question-date {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            min-width: 100px;
+        }
+        
+        .question-title {
+            flex: 1;
+            font-weight: 500;
+        }
+        
+        .question-domain {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            background: var(--bg-tertiary);
+            padding: 4px 10px;
+            border-radius: 4px;
+        }
+        
+        .ask-box {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 32px;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        
+        .ask-box h2 {
+            font-size: 1.5rem;
+            margin-bottom: 24px;
+            text-align: center;
+        }
+        
+        .form-group { margin-bottom: 20px; }
+        
+        .form-group label {
+            display: block;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+        
+        textarea, input, select {
+            width: 100%;
+            padding: 12px 16px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 1rem;
+            font-family: inherit;
+        }
+        
+        textarea:focus, input:focus, select:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+        
+        .search-results {
+            margin-top: 20px;
+        }
+        
+        .result-item {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px 20px;
+            margin-bottom: 12px;
+        }
+        
+        .result-source {
+            font-size: 0.85rem;
+            color: var(--accent);
+            margin-bottom: 8px;
+        }
+        
+        .result-text {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+        }
+        
+        .footer {
+            border-top: 1px solid var(--border);
+            padding: 24px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            margin-top: 48px;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 48px;
+            color: var(--text-muted);
+        }
+        
+        [data-theme="light"] {
+            --bg-primary: #f8f9fa;
+            --bg-secondary: #ffffff;
+            --bg-tertiary: #e9ecef;
+            --text-primary: #212529;
+            --text-secondary: #495057;
+            --text-muted: #868e96;
+            --border: #dee2e6;
+            --accent: #0d6efd;
+            --accent-hover: #0b5ed7;
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="logo">
+            <div class="logo-icon">📚</div>
+            <span>MyPersonalWiki</span>
+        </div>
+        <nav class="nav">
+            <a href="/" class="active">홈</a>
+            <a href="/questions">질문 목록</a>
+            <a href="/ask">질문하기</a>
+        </nav>
+    </header>
+    
+    <main class="main">
+        <section class="hero">
+            <h1>개인 지식 위키</h1>
+            <p>질문과 답변을 체계적으로 기록하고 연결하는 개인 지식 관리 시스템입니다.</p>
+        </section>
+        
+        <div class="ask-box" style="margin-bottom: 32px;">
+            <h2>💬 궁금한 점이 있으신가요?</h2>
+            <form action="/ask" method="POST" onsubmit="handleAsk(event)">
+                <div class="form-group">
+                    <label for="question">질문</label>
+                    <textarea id="question" name="question" rows="3" placeholder="무엇이 궁금하신가요?" required></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="category">분야 (선택)</label>
+                    <select id="category" name="category">
+                        <option value="">자동 분류</option>
+                        <option value="Aviation">항공</option>
+                        <option value="Travel">여행</option>
+                        <option value="Technology">기술</option>
+                        <option value="Development">개발</option>
+                        <option value="Finance">금융</option>
+                        <option value="Health">건강</option>
+                        <option value="Automotive">자동차</option>
+                        <option value="Insurance">보험</option>
+                        <option value="Lifestyle">라이프스타일</option>
+                        <option value="Food">음식</option>
+                        <option value="History">역사</option>
+                        <option value="Entertainment">엔터테인먼트</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">질문 보내기</button>
+            </form>
+        </div>
+        
+        <section id="search-section">
+            <h2 style="margin-bottom: 16px;">🔍 위키 검색</h2>
+            <div class="search-box">
+                <input type="text" id="search-input" class="search-input" placeholder="토픽 또는 질문 검색..." oninput="searchWiki()">
+            </div>
+            <div id="search-results" class="search-results"></div>
+        </section>
+        
+        <section id="topics-section">
+            <h2 style="margin-bottom: 16px;">📂 토픽 둘러보기</h2>
+            <div id="topics-container"></div>
+        </section>
+        
+        <section id="recent-questions" style="margin-top: 48px;">
+            <h2 style="margin-bottom: 16px;">🕐 최근 질문</h2>
+            <div id="recent-questions-container"></div>
+        </section>
+    </main>
+    
+    <footer class="footer">
+        <p>MyPersonalWiki - 개인 지식 위키</p>
+        <p style="font-size: 0.8rem;">위키는 <a href="https://github.com/outinletter/mypersonalwiki" target="_blank">GitHub</a>에서 관리됩니다.</p>
+    </footer>
+    
+    <script>
+        // 테마 토글
+        const themeToggle = document.createElement('button');
+        themeToggle.innerHTML = '🌙';
+        themeToggle.style.cssText = 'position:fixed;top:20px;right:20px;z-index:100;padding:8px 12px;border-radius:6px;background:var(--bg-secondary);border:1px solid var(--border);cursor:pointer;';
+        document.body.appendChild(themeToggle);
+        
+        themeToggle.onclick = () => {
+            const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+            document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+            themeToggle.innerHTML = isDark ? '☀️' : '🌙';
+            localStorage.setItem('wiki-theme', isDark ? 'light' : 'dark');
+        };
+        
+        // 저장된 테마 적용
+        const savedTheme = localStorage.getItem('wiki-theme');
+        if (savedTheme === 'light') {
+            document.documentElement.setAttribute('data-theme', 'light');
+            themeToggle.innerHTML = '☀️';
+        }
+        
+        // 토픽 로딩
+        async function loadTopics() {
+            try {
+                const res = await fetch('/');
+                const html = await res.text();
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(html, 'text/html');
+                
+                const topicsContainer = document.getElementById('topics-container');
+                const topicsRaw = doc.querySelector('#topics-container')?.innerHTML || '';
+                
+                // 인라인 스크립트에서 토픽 데이터 추출
+                const scriptContent = doc.querySelector('script[type="application/json"]')?.textContent;
+                if (scriptContent) {
+                    const data = JSON.parse(scriptContent);
+                    renderTopics(data.topics);
+                } else {
+                    topicsContainer.innerHTML = '<div class="empty-state"><p>토픽을 불러오는 중...</p></div>';
+                }
+            } catch (e) {
+                console.error('토픽 로딩 실패:', e);
+            }
+        }
+        
+        function renderTopics(topics) {
+            const container = document.getElementById('topics-container');
+            if (!topics || topics.length === 0) {
+                container.innerHTML = '<div class="empty-state"><p>아직 등록된 토픽이 없습니다.</p></div>';
+                return;
+            }
+            
+            container.innerHTML = topics.map(cat => `
+                <div class="topic-category">
+                    <div class="topic-cat-title">${cat.category}</div>
+                    <div class="topic-items">
+                        ${cat.items.map(item => `
+                            <a href="/topic/${item.replace(/\s+/g, '-')}" class="topic-tag">${item}</a>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        // 최근 질문 로딩
+        async function loadRecentQuestions() {
+            try {
+                const res = await fetch('/api/recent-questions');
+                const questions = await res.json();
+                const container = document.getElementById('recent-questions-container');
+                
+                if (!questions || questions.length === 0) {
+                    container.innerHTML = '<div class="empty-state"><p>최근 질문이 없습니다.</p></div>';
+                    return;
+                }
+                
+                container.innerHTML = '<div class="question-list">' + 
+                    questions.map(q => `
+                        <a href="/questions/${q.path}" class="question-item">
+                            <span class="question-date">${q.date}</span>
+                            <span class="question-title">${q.title}</span>
+                            <span class="question-domain">${q.domain || '일반'}</span>
+                        </a>
+                    `).join('') + 
+                '</div>';
+            } catch (e) {
+                console.error('질문 로딩 실패:', e);
+            }
+        }
+        
+        // 검색
+        async function searchWiki() {
+            const query = document.getElementById('search-input').value.trim();
+            const resultsContainer = document.getElementById('search-results');
+            
+            if (!query) {
+                resultsContainer.innerHTML = '';
+                return;
+            }
+            
+            try {
+                const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
+                const data = await res.json();
+                
+                if (!data.results || data.results.length === 0) {
+                    resultsContainer.innerHTML = '<div class="empty-state"><p>검색 결과가 없습니다.</p></div>';
+                    return;
+                }
+                
+                resultsContainer.innerHTML = '<div class="search-results">' + 
+                    data.results.map(r => `
+                        <div class="result-item">
+                            <div class="result-source">${r.source}</div>
+                            <div class="result-text">${(Array.isArray(r.text) ? r.text : [r.text]).slice(0, 2).map(t => `<p>${t}</p>`).join('')}</div>
+                        </div>
+                    `).join('') + 
+                '</div>';
+            } catch (e) {
+                console.error('검색 실패:', e);
+            }
+        }
+        
+        // 질문 제출 처리
+        function handleAsk(e) {
+            // 이미 서버로 제출되므로 여기선 추가 작업 불필요
+        }
+        
+        // 초기 로딩
+        document.addEventListener('DOMContentLoaded', () => {
+            loadTopics();
+            loadRecentQuestions();
+        });
+    </script>
+</body>
+</html>
