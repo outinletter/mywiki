@@ -3,7 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MyPersonalWiki - 개인 지식 위키</title>
+    <title>mywiki - 개인 지식 위키</title>
+    <link rel="icon" href="/static/assets/images/mywiki-icon.jpg" type="image/jpeg">
+    <link rel="apple-touch-icon" href="/static/assets/images/mywiki-icon.jpg">
+    <meta name="theme-color" content="#58a6ff">
     <style>
         :root {
             --bg-primary: #0f1117;
@@ -279,17 +282,66 @@
             border-radius: 8px;
             padding: 16px 20px;
             margin-bottom: 12px;
+            cursor: pointer;
+        }
+        
+        .result-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+        
+        .result-type {
+            font-size: 0.75rem;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        
+        .result-type.topic {
+            background: rgba(88, 166, 255, 0.15);
+            color: var(--accent);
+        }
+        
+        .result-type.question {
+            background: rgba(126, 231, 135, 0.15);
+            color: #7ee787;
+        }
+        
+        .result-type.doc {
+            background: rgba(212, 187, 0, 0.15);
+            color: #d4bb00;
+        }
+        
+        .result-title {
+            font-weight: 600;
+            color: var(--text-primary);
+            text-decoration: none;
+            font-size: 0.95rem;
+        }
+        
+        .result-title:hover {
+            color: var(--accent);
         }
         
         .result-source {
-            font-size: 0.85rem;
-            color: var(--accent);
+            font-size: 0.8rem;
+            color: var(--text-muted);
             margin-bottom: 8px;
         }
         
         .result-text {
             color: var(--text-secondary);
-            font-size: 0.95rem;
+            font-size: 0.9rem;
+        }
+        
+        .search-info {
+            text-align: right;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            margin-top: 12px;
         }
         
         .footer {
@@ -324,7 +376,7 @@
     <header class="header">
         <div class="logo">
             <div class="logo-icon">📚</div>
-            <span>MyPersonalWiki</span>
+            <span>mywiki</span>
         </div>
         <nav class="nav">
             <a href="/" class="active">홈</a>
@@ -388,8 +440,8 @@
     </main>
     
     <footer class="footer">
-        <p>MyPersonalWiki - 개인 지식 위키</p>
-        <p style="font-size: 0.8rem;">위키는 <a href="https://github.com/outinletter/mypersonalwiki" target="_blank">GitHub</a>에서 관리됩니다.</p>
+        <p>mywiki - 개인 지식 위키</p>
+        <p style="font-size: 0.8rem;">위키는 <a href="https://github.com/outinletter/mywiki" target="_blank">GitHub</a>에서 관리됩니다.</p>
     </footer>
     
     <script>
@@ -504,11 +556,16 @@
                 resultsContainer.innerHTML = '<div class="search-results">' + 
                     data.results.map(r => `
                         <div class="result-item">
+                            <div class="result-header">
+                                <span class="result-type ${r.type}">${r.type === 'topic' ? '📚 토픽' : r.type === 'question' ? '💬 질문' : '📄 문서'}</span>
+                                <a href="${r.path || '#'}" class="result-title">${r.title || r.source}</a>
+                            </div>
                             <div class="result-source">${r.source}</div>
                             <div class="result-text">${(Array.isArray(r.text) ? r.text : [r.text]).slice(0, 2).map(t => `<p>${t}</p>`).join('')}</div>
                         </div>
                     `).join('') + 
-                '</div>';
+                `</div>
+                <div class="search-info">총 ${data.total || data.results.length}개 결과</div>`;
             } catch (e) {
                 console.error('검색 실패:', e);
             }

@@ -88,6 +88,7 @@ nav:
 
 extra:
   generator: false
+  icon: assets/images/mywiki-icon.jpg
 
 extra_css:
   - stylesheets/extra.css

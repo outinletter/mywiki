@@ -9,7 +9,7 @@ from datetime import datetime
 from flask import Flask, render_template, request, redirect, url_for, jsonify, abort
 from pathlib import Path
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder='docs', static_url_path='/static')
 
 # 위키 디렉토리 경로
 BASE_DIR = Path(__file__).parent
@@ -270,35 +270,86 @@ def view_question(q_path):
 
 @app.route('/api/search')
 def api_search():
-    """API: 위키 검색"""
+    """API: 위키 검색 - topic, question, docs 모두 검색"""
     query = request.args.get('q', '').strip()
     
     if not query:
         return jsonify({'results': []})
     
     results = []
+    q_lower = query.lower()
     
-    # index.md에서 검색
-    index_content = read_markdown_file(INDEX_FILE)
-    if index_content:
-        for line in index_content.split('\n'):
-            if query.lower() in line.lower():
-                results.append({'source': 'index.md', 'text': line.strip()})
-    
-    # 토픽 디렉토리에서 검색
+    # 1. 토픽 디렉토리 검색
     if TOPICS_DIR.exists():
         for topic_file in TOPICS_DIR.rglob('*.md'):
             content = read_markdown_file(topic_file)
-            if content and query.lower() in content.lower():
+            if content and q_lower in content.lower():
                 rel_path = str(topic_file.relative_to(WIKI_DIR)).replace('\\', '/')
-                # 검색어가 포함된 줄 추출
-                matching_lines = [l.strip() for l in content.split('\n') if query.lower() in l.lower()]
+                matching_lines = [l.strip() for l in content.split('\n') 
+                                 if q_lower in l.lower()]
                 results.append({
+                    'type': 'topic',
                     'source': rel_path,
-                    'text': matching_lines[:3] if matching_lines else content[:200]
+                    'path': f"/topic/{rel_path.replace('.md', '').replace(os.sep, '/')}",
+                    'title': topic_file.stem,
+                    'text': matching_lines[:3]
                 })
     
-    return jsonify({'query': query, 'results': results[:20]})
+    # 2. 질문 디렉토리 검색
+    if QUESTIONS_DIR.exists():
+        for q_file in QUESTIONS_DIR.rglob('*.md'):
+            content = read_markdown_file(q_file)
+            if content and q_lower in content.lower():
+                rel_path = str(q_file.relative_to(WIKI_DIR)).replace('\\', '/')
+                matching_lines = [l.strip() for l in content.split('\n')
+                                 if q_lower in l.lower()]
+                # 질문 파일의 경우 Original Question 첫 줄 사용
+                title_match = re.search(r'^# (.+)$', content, re.MULTILINE)
+                title = title_match.group(1) if title_match else q_file.stem
+                results.append({
+                    'type': 'question',
+                    'source': rel_path,
+                    'path': f"/questions/{rel_path}",
+                    'title': title,
+                    'text': matching_lines[:2]
+                })
+    
+    # 3. docs 디렉토리 검색 (MkDocs 문서)
+    docs_dir = WIKI_DIR / 'docs'
+    if docs_dir.exists():
+        for doc_file in docs_dir.rglob('*.md'):
+            # README.md, index.md 중복 제외
+            if doc_file.name in ('README.md',):
+                continue
+            content = read_markdown_file(doc_file)
+            if content and q_lower in content.lower():
+                rel_path = str(doc_file.relative_to(docs_dir)).replace('\\', '/')
+                matching_lines = [l.strip() for l in content.split('\n')
+                                 if q_lower in l.lower()]
+                title_match = re.search(r'^# (.+)$', content, re.MULTILINE)
+                title = title_match.group(1) if title_match else doc_file.stem
+                results.append({
+                    'type': 'doc',
+                    'source': f"docs/{rel_path}",
+                    'path': None,  # MkDocs 페이지는 별도 라우팅 없음
+                    'title': title,
+                    'text': matching_lines[:2]
+                })
+    
+    # 중복 제거 (같은 소스 경로 기준)
+    seen = set()
+    unique_results = []
+    for r in sorted(results, key=lambda x: len(x.get('text', [])[0]) if x.get('text') else 0, reverse=True):
+        key = r.get('source', '')
+        if key not in seen:
+            seen.add(key)
+            unique_results.append(r)
+    
+    return jsonify({
+        'query': query, 
+        'results': unique_results[:20],
+        'total': len(unique_results)
+    })
 
 
 @app.errorhandler(404)
