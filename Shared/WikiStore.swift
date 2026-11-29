@@ -1,0 +1,421 @@
+import Foundation
+import Observation
+import Network
+
+struct SubcategoryNode: Identifiable { var id: String { name }; let name: String; let topics: [WikiTopic] }
+struct CategoryNode: Identifiable { var id: String { name }; let name: String; let subs: [SubcategoryNode] }
+
+/// 지식사전 상태와 정리 작업 (공유 대기열 처리 · 병합 · 피드백 반영 · 전체 재정리)
+@MainActor @Observable
+final class WikiStore {
+    var topics: [WikiTopic] = []
+    var pendingCount = 0
+    var isWorking = false
+    var status = ""
+    var errorMessage: String?
+    var successCount = 0
+
+    // 설정
+    // 앱과 공유 확장이 같은 설정을 보도록 App Group UserDefaults 사용
+    private static let defaults = UserDefaults(suiteName: SharedStore.appGroup) ?? .standard
+
+    var provider: LLMProvider {
+        didSet {
+            Self.defaults.set(provider.rawValue, forKey: "provider")
+            apiKey = Keychain.get(provider.keyAccount) ?? ""
+            model = Self.defaults.string(forKey: "model.\(provider.rawValue)") ?? provider.defaultModel
+        }
+    }
+    var model: String { didSet { Self.defaults.set(model, forKey: "model.\(provider.rawValue)") } }
+    var styleGuide: String { didSet { Self.defaults.set(styleGuide, forKey: "styleGuide") } }
+    var theme: AppTheme = AppTheme(rawValue: WikiStore.defaults.string(forKey: "theme") ?? "") ?? .light {
+        didSet { Self.defaults.set(theme.rawValue, forKey: "theme") }
+    }
+    var apiKey: String { didSet { Keychain.set(apiKey, for: provider.keyAccount) } }
+
+    init() {
+        let p = LLMProvider(rawValue: Self.defaults.string(forKey: "provider") ?? "") ?? .groq
+        provider = p
+        model = Self.defaults.string(forKey: "model.\(p.rawValue)") ?? p.defaultModel
+        styleGuide = Self.defaults.string(forKey: "styleGuide") ?? ""
+        apiKey = Keychain.get(p.keyAccount) ?? ""
+        topics = SharedStore.loadTopics()
+        refreshInboxCount()
+    }
+
+    // MARK: 조회
+
+    func topic(_ id: UUID) -> WikiTopic? { topics.first { $0.id == id } }
+
+    func tree(filter: String) -> [CategoryNode] {
+        let q = filter.trimmingCharacters(in: .whitespaces)
+        let shown = q.isEmpty ? topics : topics.filter {
+            $0.title.localizedStandardContains(q) || $0.overview.localizedStandardContains(q)
+            || $0.category.localizedStandardContains(q) || $0.subcategory.localizedStandardContains(q)
+        }
+        let byCategory = Dictionary(grouping: shown, by: \.category)
+        return byCategory.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { cat in
+            let bySub = Dictionary(grouping: byCategory[cat]!, by: \.subcategory)
+            let subs = bySub.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { sub in
+                SubcategoryNode(name: sub, topics: bySub[sub]!.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })
+            }
+            return CategoryNode(name: cat, subs: subs)
+        }
+    }
+
+    func refreshInboxCount() { pendingCount = SharedStore.loadInbox().count }
+
+    /// 공유 확장이 사전을 바꿨을 수 있으니 파일에서 다시 읽는다
+    func reload() {
+        guard !isWorking else { return }
+        topics = SharedStore.loadTopics()
+        refreshInboxCount()
+    }
+
+    /// 마지막으로 정리된 항목 경로 (예: "식물 › 나무 › 단풍")
+    var lastResult: String?
+
+    // MARK: 오프라인
+
+    /// 네트워크 연결 여부. 오프라인이면 공유 항목은 대기열에 두고, 연결되면 자동으로 정리한다.
+    var isOnline = true
+    @ObservationIgnored private var monitor: NWPathMonitor?
+
+    func startNetworkMonitor() {
+        guard monitor == nil else { return }
+        let m = NWPathMonitor()
+        m.pathUpdateHandler = { [weak self] path in
+            Task { @MainActor in
+                guard let self else { return }
+                let wasOffline = !self.isOnline
+                self.isOnline = path.status == .satisfied
+                if wasOffline && self.isOnline { await self.processInbox() }
+            }
+        }
+        m.start(queue: DispatchQueue(label: "mywiki.network"))
+        monitor = m
+    }
+
+    // MARK: 추가 · 대기열 처리
+
+    func addManually(text: String, url: String?, note: String?) async {
+        SharedStore.appendToInbox(InboxItem(text: text, url: url?.isEmpty == true ? nil : url, note: note?.isEmpty == true ? nil : note))
+        refreshInboxCount()
+        await processInbox()
+    }
+
+    /// 공유 확장이 넣어둔 항목을 하나씩 분류·정리해 사전에 반영
+    /// - autoTidy: 끝난 뒤 중복 병합·분류 통일을 자동으로 할지 (공유 화면에서는 빠르게 닫히도록 false)
+    func processInbox(autoTidy: Bool = true) async {
+        guard !isWorking else { return }
+        let items = SharedStore.loadInbox()
+        guard isOnline else { pendingCount = items.count; return }   // 오프라인: 연결되면 자동 처리
+        pendingCount = items.count
+        if items.isEmpty {
+            if autoTidy { await tidyIfNeeded() }
+            return
+        }
+        defer { if autoTidy { Task { await self.tidyIfNeeded() } } }
+        await work {
+            let gemini = try self.service()
+            for (i, item) in items.enumerated() {
+                self.status = String(localized: "공유된 내용 정리 중… (\(i + 1)/\(items.count))")
+                do {
+                    try await self.integrate(item, gemini: gemini)
+                } catch ShareContentError.noContent {
+                    // 본문도 검색어도 없는 공유는 버리고 다음 항목 계속
+                    self.errorMessage = ShareContentError.noContent.localizedDescription
+                }
+                SharedStore.removeFromInbox(id: item.id)
+                self.pendingCount -= 1
+            }
+        }
+    }
+
+    private struct ClassifyResult: Decodable {
+        let question, content, category, subcategory, title, existingTopicId: String
+    }
+
+    private func integrate(_ item: InboxItem, gemini: any LLMClient) async throws {
+        let text = item.text.trimmed
+        var query = GoogleURL.query(from: item.url)
+        // share.google 같은 짧은 링크는 따라가서 최종 google.com/search?q= 에서 검색어를 꺼낸다
+        if query == nil, let s = item.url, let u = URL(string: s), u.host?.contains("google") == true,
+           let final = try? await URLSession.shared.data(from: u).1.url {
+            query = GoogleURL.query(from: final.absoluteString)
+        }
+        guard !text.isEmpty || query != nil else { throw ShareContentError.noContent }
+        let contentBlock = text.isEmpty
+            ? "공유된 본문이 없다. 위 검색어 질문에 대해 정확히 알려진 사실만으로 content를 직접 작성하라."
+            : "공유된 내용:\n\(text.prefix(12000))"
+        let prompt = """
+        너는 사용자의 개인 지식사전 편집자다. 아래는 사용자가 Google 검색·AI 답변·웹페이지에서 공유한 내용이다.
+        할 일:
+        1) content: 화면에 섞여 들어온 잔여 문구(예: "AI 개요", "블로그 +3", "더보기", 메뉴, 광고, "무엇이든 물어보세요", 출처 배지)를 지우고 사실 정보만 한국어 위키 문체로 정리하라. 마크다운 기호(#, **)는 쓰지 말고 짧은 문단과 "• " 목록만 사용하라.
+        2) question: 사용자가 궁금했던 것을 한 문장 질문으로 쓰라. 검색어가 있으면 그대로 사용하라.
+        3) 분류: category(큰 분류: 동물, 식물, 과학, 역사, 기술 등), subcategory(세부 분류), title(짧은 위키 표제어, 예: "단풍", "광합성").
+           - 기존 분류명과 의미가 같으면 반드시 기존 이름을 그대로 쓰라. 동의어 분류를 새로 만들지 마라.
+           - 기존 항목 중 같은 대상·개념의 항목이 있으면 existingTopicId에 그 id를, 없으면 빈 문자열을 넣어라.
+        \(styleGuideBlock)
+        검색어: \(query ?? "없음")
+        출처 주소: \(item.url ?? "없음")
+        사용자 메모: \(item.note ?? "없음")
+        기존 항목: \(indexJSON())
+        \(contentBlock)
+        """
+        let r = try await gemini.generateJSON(prompt, schema: Self.classifySchema, as: ClassifyResult.self)
+
+        var sources: [SourceLink] = []
+        if let url = item.url {
+            sources.append(SourceLink(title: query.map { String(localized: "Google 검색: \($0)") } ?? (URL(string: url)?.host ?? url), url: url))
+        }
+        let entry = WikiEntry(question: r.question, content: r.content, sources: sources)
+
+        if let idx = topics.firstIndex(where: { $0.id.uuidString == r.existingTopicId }) {
+            status = String(localized: "\"\(topics[idx].title)\" 항목에 합치는 중…")
+            topics[idx].entries.append(entry)
+            // 피드백·스타일을 반영해 개요를 다시 쓰고, 개요에 흡수된 기록 본문은 비워 내용이 쌓이지 않게 한다
+            topics[idx].overview = try await rewriteOverview(topics[idx], gemini: gemini, extra: nil)
+            compactEntries(at: idx)
+            topics[idx].updated = .now
+            lastResult = String(localized: "\(topics[idx].category) › \(topics[idx].subcategory) › \(topics[idx].title) (기존 항목에 추가)")
+        } else {
+            var newEntry = entry
+            newEntry.content = ""   // 본문은 개요가 곧 내용 — 중복 저장하지 않음
+            var topic = WikiTopic(category: r.category.trimmed, subcategory: r.subcategory.trimmed,
+                                  title: r.title.trimmed, overview: r.content, entries: [newEntry])
+            status = String(localized: "위키백과 요약 찾는 중…")
+            topic.wikipedia = await WikipediaService.summary(for: topic.title)
+            topics.append(topic)
+            Self.defaults.set(true, forKey: "needsTidy")   // 새 항목이 생기면 다음에 전체 자동 정리
+            lastResult = String(localized: "\(r.category.trimmed) › \(r.subcategory.trimmed) › \(r.title.trimmed) (새 항목)")
+        }
+        save()
+    }
+
+    // MARK: 피드백 → 다시 정리
+
+    private struct FeedbackResult: Decodable { let overview, category, subcategory, title: String }
+
+    func applyFeedback(_ text: String, to id: UUID) async {
+        guard let idx = topics.firstIndex(where: { $0.id == id }) else { return }
+        topics[idx].feedback.append(FeedbackNote(text: text))
+        save()
+        await work {
+            self.status = String(localized: "피드백을 반영해 다시 정리 중…")
+            let t = self.topics[idx]
+            let prompt = """
+            지식사전 항목을 사용자의 피드백에 맞게 고쳐라.
+            - overview: 기록 전체를 근거로 다시 쓴 한국어 위키 개요. 마크다운 기호 없이 짧은 문단과 "• " 목록만.
+            - 피드백이 분류나 제목 변경을 요구하면 category/subcategory/title을 바꾸고, 아니면 그대로 두라.
+            - 기록에 없는 사실을 지어내지 마라. 피드백이 '틀렸다'고 지적한 내용은 고치거나 지워라.
+            \(self.styleGuideBlock)
+            현재 분류: \(t.category) › \(t.subcategory) › \(t.title)
+            현재 개요:
+            \(t.overview)
+            기록:
+            \(self.entriesText(t))
+            이전 피드백: \(t.feedback.dropLast().map(\.text).joined(separator: " / "))
+            새 피드백: \(text)
+            """
+            let gemini = try self.service()
+            let r = try await gemini.generateJSON(prompt, schema: Self.feedbackSchema, as: FeedbackResult.self)
+            self.topics[idx].overview = r.overview
+            self.topics[idx].category = r.category.trimmed
+            self.topics[idx].subcategory = r.subcategory.trimmed
+            self.topics[idx].title = r.title.trimmed
+            self.compactEntries(at: idx)
+            self.topics[idx].updated = .now
+            self.save()
+        }
+    }
+
+    // MARK: 전체 재정리 (중복 병합 · 분류 통일)
+
+    private struct ReorganizeResult: Decodable {
+        struct Merge: Decodable { let keepId: String; let mergeIds: [String] }
+        struct Update: Decodable { let id, category, subcategory, title: String }
+        let merges: [Merge]
+        let updates: [Update]
+    }
+
+    func reorganize() async {
+        guard topics.count > 1 else { return }
+        await work {
+            self.status = String(localized: "사전 전체를 다시 정리하는 중…")
+            let gemini = try self.service()
+            let prompt = """
+            다음은 개인 지식사전의 항목 목록이다. 정리 계획을 세워라.
+            - merges: 같은 대상·개념을 다루는 중복 항목 묶음. keepId에 남길 항목, mergeIds에 합쳐서 없앨 항목들.
+            - updates: 분류명이 제각각인 것(예: "동물"과 "동물류")을 하나로 통일하거나, 잘못 분류된 항목을 옮기거나, 제목을 더 나은 표제어로 바꿀 항목만.
+            - 바꿀 것이 없으면 빈 배열. 확실한 경우만 제안하라.
+            \(self.styleGuideBlock)
+            항목: \(self.indexJSON())
+            """
+            let plan = try await gemini.generateJSON(prompt, schema: Self.reorganizeSchema, as: ReorganizeResult.self)
+
+            for u in plan.updates {
+                guard let i = self.topics.firstIndex(where: { $0.id.uuidString == u.id }) else { continue }
+                self.topics[i].category = u.category.trimmed
+                self.topics[i].subcategory = u.subcategory.trimmed
+                self.topics[i].title = u.title.trimmed
+            }
+            for m in plan.merges {
+                guard let keep = self.topics.firstIndex(where: { $0.id.uuidString == m.keepId }) else { continue }
+                let others = self.topics.filter { m.mergeIds.contains($0.id.uuidString) && $0.id.uuidString != m.keepId }
+                guard !others.isEmpty else { continue }
+                self.status = String(localized: "\"\(self.topics[keep].title)\" 항목으로 합치는 중…")
+                self.topics[keep].entries += others.flatMap(\.entries)
+                self.topics[keep].feedback += others.flatMap(\.feedback)
+                self.topics[keep].overview = try await self.rewriteOverview(self.topics[keep], gemini: gemini,
+                    extra: others.map(\.overview).joined(separator: "\n\n"))
+                self.compactEntries(at: keep)
+                self.topics[keep].updated = .now
+                let ids = Set(others.map(\.id))
+                self.topics.removeAll { ids.contains($0.id) }
+            }
+            self.save()
+        }
+    }
+
+    /// 새 항목이 생긴 뒤 한 번만 전체 정리(중복 병합·분류 통일)를 자동 실행
+    func tidyIfNeeded() async {
+        guard Self.defaults.bool(forKey: "needsTidy"), !isWorking, errorMessage == nil else { return }
+        if topics.count >= 2 { await reorganize() }
+        if errorMessage == nil { Self.defaults.set(false, forKey: "needsTidy") }
+    }
+
+    /// 개요에 흡수된 기록은 질문·출처만 남기고 본문을 비운다
+    private func compactEntries(at idx: Int) {
+        for i in topics[idx].entries.indices { topics[idx].entries[i].content = "" }
+    }
+
+    // MARK: 위키백과
+
+    func fetchWikipedia(for id: UUID) async {
+        guard let i = topics.firstIndex(where: { $0.id == id }) else { return }
+        let title = topics[i].title
+        let summary = await WikipediaService.summary(for: title)
+        guard let j = topics.firstIndex(where: { $0.id == id }) else { return }
+        topics[j].wikipedia = summary
+        save()
+        if summary == nil { errorMessage = String(localized: "위키백과에서 \"\(title)\" 문서를 찾지 못했습니다.") }
+    }
+
+    // MARK: 편집 · 삭제
+
+    func update(_ topic: WikiTopic) {
+        guard let i = topics.firstIndex(where: { $0.id == topic.id }) else { return }
+        topics[i] = topic
+        topics[i].updated = .now
+        save()
+    }
+
+    /// 질문 기록 하나 삭제 (개요는 그대로 둔다)
+    func deleteEntry(_ entryID: UUID, from topicID: UUID) {
+        guard let i = topics.firstIndex(where: { $0.id == topicID }) else { return }
+        topics[i].entries.removeAll { $0.id == entryID }
+        topics[i].updated = .now
+        save()
+    }
+
+    func delete(_ id: UUID) {
+        topics.removeAll { $0.id == id }
+        save()
+    }
+
+    func deleteAll() {
+        topics = []
+        save()
+    }
+
+    // MARK: 내부
+
+    private func rewriteOverview(_ t: WikiTopic, gemini: any LLMClient, extra: String?) async throws -> String {
+        let prompt = """
+        지식사전 항목 "\(t.title)"의 개요를 아래 기록 전체를 근거로 다시 써라.
+        - 중복을 없애고 새 정보를 통합한 한국어 위키 문체. 마크다운 기호 없이 짧은 문단과 "• " 목록만.
+        - 기록에 없는 사실을 지어내지 마라.
+        - 사용자 피드백을 반드시 지켜라: \(t.feedback.map(\.text).joined(separator: " / ").ifEmpty("없음"))
+        \(styleGuideBlock)
+        기존 개요:
+        \(t.overview)
+        \(extra.map { "함께 합칠 다른 개요:\n\($0)" } ?? "")
+        기록:
+        \(entriesText(t))
+        """
+        return try await gemini.generateText(prompt).trimmed
+    }
+
+    private func work(_ job: @escaping () async throws -> Void) async {
+        isWorking = true
+        defer { isWorking = false; status = "" }
+        do {
+            try await job()
+            successCount += 1
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        refreshInboxCount()
+    }
+
+    private func service() throws -> any LLMClient { try provider.client(apiKey: apiKey, model: model) }
+
+    private func save() { SharedStore.saveTopics(topics) }
+
+    private var styleGuideBlock: String {
+        styleGuide.trimmed.isEmpty ? "" : "사용자의 정리 스타일 지침(항상 따를 것): \(styleGuide.trimmed)"
+    }
+
+    private func indexJSON() -> String {
+        let rows = topics.map { ["id": $0.id.uuidString, "category": $0.category, "subcategory": $0.subcategory, "title": $0.title] }
+        let data = (try? JSONSerialization.data(withJSONObject: rows)) ?? Data()
+        return String(data: data, encoding: .utf8) ?? "[]"
+    }
+
+    private func entriesText(_ t: WikiTopic) -> String {
+        t.entries.map { "Q: \($0.question)\n\($0.content)" }.joined(separator: "\n---\n").prefix(15000).description
+    }
+
+    // MARK: JSON 스키마
+
+    private static let str: [String: Any] = ["type": "STRING"]
+    private static let classifySchema: [String: Any] = [
+        "type": "OBJECT",
+        "properties": ["question": str, "content": str, "category": str, "subcategory": str, "title": str, "existingTopicId": str],
+        "required": ["question", "content", "category", "subcategory", "title", "existingTopicId"]
+    ]
+    private static let feedbackSchema: [String: Any] = [
+        "type": "OBJECT",
+        "properties": ["overview": str, "category": str, "subcategory": str, "title": str],
+        "required": ["overview", "category", "subcategory", "title"]
+    ]
+    private static let reorganizeSchema: [String: Any] = [
+        "type": "OBJECT",
+        "properties": [
+            "merges": ["type": "ARRAY", "items": [
+                "type": "OBJECT",
+                "properties": ["keepId": str, "mergeIds": ["type": "ARRAY", "items": str]],
+                "required": ["keepId", "mergeIds"]
+            ]],
+            "updates": ["type": "ARRAY", "items": [
+                "type": "OBJECT",
+                "properties": ["id": str, "category": str, "subcategory": str, "title": str],
+                "required": ["id", "category", "subcategory", "title"]
+            ]]
+        ],
+        "required": ["merges", "updates"]
+    ]
+}
+
+enum ShareContentError: LocalizedError {
+    case noContent
+    var errorDescription: String? {
+        String(localized: "공유된 항목에 본문도 검색어도 없어 정리하지 못했습니다. 답변 텍스트를 선택해 공유하거나 + 버튼으로 붙여넣으세요.")
+    }
+}
+
+extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+    func ifEmpty(_ fallback: String) -> String { isEmpty ? fallback : self }
+}

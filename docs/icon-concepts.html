@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>지식사전 앱 아이콘 시안</title>
+<style>
+  body{margin:0;padding:32px;font:15px/1.6 -apple-system,system-ui,sans-serif;background:#f8f9fa;color:#202124}
+  h1{font-size:22px;margin:0 0 4px}
+  p.sub{color:#5f6368;margin:0 0 28px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:24px}
+  .card{background:#fff;border-radius:20px;padding:24px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .icon{width:180px;height:180px;display:block;margin:0 auto 12px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.15))}
+  .row{display:flex;gap:14px;justify-content:center;align-items:flex-end;margin:6px 0 14px}
+  .row svg{filter:drop-shadow(0 2px 4px rgba(0,0,0,.12))}
+  h2{font-size:17px;margin:4px 0}
+  .dark{background:#131418;border-radius:14px;padding:10px;display:flex;gap:12px;justify-content:center}
+  ul{padding-left:18px;margin:8px 0 0;color:#3c4043}
+</style>
+</head>
+<body>
+<h1>지식사전 (MyWiki) 앱 아이콘 시안 3종</h1>
+<p class="sub">Apple HIG: 1024×1024, 글자 없이 단순한 형태, 작은 크기(60pt·40pt)에서도 알아볼 것. 앱의 밝은 Google형 테마와 파스텔 분류 색을 이어받았습니다.</p>
+
+<div class="grid">
+
+<!-- 시안 A -->
+<div class="card">
+<svg class="icon" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="a-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f8ff7"/><stop offset="1" stop-color="#1a73e8"/></linearGradient>
+    <clipPath id="sq"><rect width="1024" height="1024" rx="230"/></clipPath>
+  </defs>
+  <g clip-path="url(#sq)">
+    <rect width="1024" height="1024" fill="url(#a-bg)"/>
+    <!-- 펼친 책 -->
+    <path d="M512 330 C430 280 300 270 220 290 V730 C300 710 430 720 512 770 Z" fill="#fff"/>
+    <path d="M512 330 C594 280 724 270 804 290 V730 C724 710 594 720 512 770 Z" fill="#e8f0fe"/>
+    <path d="M512 330 V770" stroke="#c6dafc" stroke-width="10"/>
+    <!-- 페이지 줄 = 파스텔 분류 -->
+    <rect x="280" y="380" width="170" height="26" rx="13" fill="#bdeed9"/>
+    <rect x="280" y="440" width="140" height="26" rx="13" fill="#ffd9ba"/>
+    <rect x="280" y="500" width="160" height="26" rx="13" fill="#dccdff"/>
+    <rect x="574" y="380" width="170" height="26" rx="13" fill="#ffcce0"/>
+    <rect x="574" y="440" width="120" height="26" rx="13" fill="#fff2b3"/>
+    <!-- AI 반짝임 -->
+    <path d="M760 150 L790 230 L870 260 L790 290 L760 370 L730 290 L650 260 L730 230 Z" fill="#fff2b3"/>
+  </g>
+</svg>
+<h2>A. 펼친 책 + 반짝임</h2>
+<ul><li>파란 바탕(Google 블루)에 흰 책 — 홈 화면에서 가장 잘 보임</li><li>페이지 줄을 파스텔 분류 색으로 → "자동 분류"</li><li>반짝임 = AI 정리</li></ul>
+</div>
+
+<!-- 시안 B -->
+<div class="card">
+<svg class="icon" viewBox="0 0 1024 1024">
+  <defs><clipPath id="sq2"><rect width="1024" height="1024" rx="230"/></clipPath></defs>
+  <g clip-path="url(#sq2)">
+    <rect width="1024" height="1024" fill="#ffffff"/>
+    <!-- 겹친 분류 카드 -->
+    <rect x="250" y="200" width="520" height="380" rx="70" fill="#dccdff" transform="rotate(-10 510 390)"/>
+    <rect x="250" y="280" width="520" height="380" rx="70" fill="#ffd9ba" transform="rotate(-4 510 470)"/>
+    <rect x="250" y="370" width="520" height="420" rx="70" fill="#bdeed9"/>
+    <!-- 책갈피 -->
+    <path d="M640 370 H720 V560 L680 525 L640 560 Z" fill="#1a73e8"/>
+    <!-- 제목 줄 -->
+    <rect x="320" y="470" width="260" height="40" rx="20" fill="#1a6b4f"/>
+    <rect x="320" y="550" width="380" height="28" rx="14" fill="#7cc4a8"/>
+    <rect x="320" y="610" width="320" height="28" rx="14" fill="#7cc4a8"/>
+    <rect x="320" y="670" width="350" height="28" rx="14" fill="#7cc4a8"/>
+  </g>
+</svg>
+<h2>B. 겹친 파스텔 분류 카드</h2>
+<ul><li>앱의 사전 탭 카드 화면과 같은 모양 → 앱과 아이콘이 일관됨</li><li>흰 바탕 + 파스텔로 밝고 부드러운 인상</li><li>파란 책갈피가 포인트</li></ul>
+</div>
+
+<!-- 시안 C -->
+<div class="card">
+<svg class="icon" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="c-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8f0fe"/><stop offset="1" stop-color="#d2e3fc"/></linearGradient>
+    <clipPath id="sq3"><rect width="1024" height="1024" rx="230"/></clipPath>
+  </defs>
+  <g clip-path="url(#sq3)">
+    <rect width="1024" height="1024" fill="url(#c-bg)"/>
+    <!-- 줄기(가지 = 분류) -->
+    <path d="M512 860 V520 M512 620 L370 470 M512 600 L660 450 M512 520 L512 360" stroke="#1a73e8" stroke-width="44" stroke-linecap="round" fill="none"/>
+    <!-- 잎 = 항목 -->
+    <circle cx="512" cy="300" r="105" fill="#bdeed9"/>
+    <circle cx="340" cy="430" r="95" fill="#ffd9ba"/>
+    <circle cx="690" cy="410" r="100" fill="#dccdff"/>
+    <circle cx="420" cy="250" r="60" fill="#ffcce0"/>
+    <circle cx="630" cy="250" r="55" fill="#fff2b3"/>
+    <!-- 뿌리 = 책 -->
+    <rect x="352" y="820" width="320" height="70" rx="22" fill="#1a73e8"/>
+  </g>
+</svg>
+<h2>C. 지식 나무</h2>
+<ul><li>가지 = 큰분류·세분류, 열매 = 항목 → "쌓일수록 자라는 사전"</li><li>연한 하늘색 바탕, 파스텔 열매</li><li>작은 크기에서는 디테일이 뭉칠 수 있음</li></ul>
+</div>
+
+</div>
+
+<h2 style="margin-top:32px">작은 크기 · 다크 모드 미리보기</h2>
+<div class="row" id="small"></div>
+<div class="dark" id="dark"></div>
+<script>
+  // 각 시안을 60pt·40pt 크기로 복제
+  const icons=[...document.querySelectorAll('svg.icon')];
+  for (const target of ['small','dark']) {
+    icons.forEach(svg=>[60,40].forEach(size=>{
+      const c=svg.cloneNode(true); c.removeAttribute('class'); c.setAttribute('width',size); c.setAttribute('height',size);
+      document.getElementById(target).appendChild(c);
+    }));
+  }
+</script>
+<p class="sub" style="margin-top:20px">추천: <b>A</b> — 작은 크기에서도 가장 또렷하고, 파란 바탕이 홈 화면에서 눈에 잘 띕니다. 앱 화면과의 일관성을 원하면 <b>B</b>.</p>
+</body>
+</html>
