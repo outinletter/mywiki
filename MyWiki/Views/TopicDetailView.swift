@@ -15,7 +15,7 @@ struct TopicDetailView: View {
                         Text("\(topic.category) › \(topic.subcategory)")
                             .font(.subheadline).foregroundStyle(.secondary)
                         Text(topic.title).font(.largeTitle.bold())
-                        Text(topic.overview).textSelection(.enabled)
+                        BulletText(topic.overview).textSelection(.enabled)
                         Text("기록 \(topic.entries.count)건 · \(topic.updated.formatted(date: .abbreviated, time: .shortened)) 갱신")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -86,18 +86,10 @@ struct WikipediaSection: View {
     var body: some View {
         Section {
             if let wiki = topic.wikipedia {
-                HStack(alignment: .top, spacing: 12) {
-                    if let data = wiki.thumbnailData, let image = UIImage(data: data) {
-                        Image(uiImage: image).resizable().scaledToFill()
-                            .frame(width: 72, height: 72)
-                            .clipShape(.rect(cornerRadius: 10))
-                            .accessibilityHidden(true)
-                    } else if let thumb = wiki.thumbnail, let url = URL(string: thumb) {
-                        AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.1) }
-                            .frame(width: 72, height: 72)
-                            .clipShape(.rect(cornerRadius: 10))
-                            .accessibilityHidden(true)
-                    }
+                // 이미지가 있으면 글이 이미지 옆과 아래로 흐르게 (빈 여백 없음)
+                if let data = wiki.thumbnailData, let image = UIImage(data: data) {
+                    WrapImageText(text: wiki.extract, image: image)
+                } else {
                     Text(wiki.extract).font(.callout).textSelection(.enabled)
                 }
                 if let url = URL(string: wiki.url) {
@@ -150,5 +142,78 @@ struct EditTopicView: View {
                 }
             }
         }
+    }
+}
+
+/// "• "로 시작하는 줄은 글머리표 뒤 들여쓰기를 맞춰 줄바꿈 (내어쓰기)
+struct BulletText: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                if line.hasPrefix("•") {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("•").foregroundStyle(.secondary)
+                        Text(line.dropFirst().trimmingCharacters(in: .whitespaces))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                } else {
+                    Text(line).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    private var lines: [String] {
+        text.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+}
+
+/// 왼쪽 위에 이미지를 두고 글이 이미지 옆과 아래로 감싸 흐르는 텍스트
+struct WrapImageText: UIViewRepresentable {
+    let text: String
+    let image: UIImage
+    var imageSize: CGFloat = 84
+
+    func makeUIView(context: Context) -> UITextView {
+        let tv = UITextView()
+        tv.isEditable = false
+        tv.isScrollEnabled = false
+        tv.backgroundColor = .clear
+        tv.textContainerInset = .zero
+        tv.textContainer.lineFragmentPadding = 0
+        tv.adjustsFontForContentSizeCategory = true
+        let iv = UIImageView()
+        iv.contentMode = .scaleAspectFill
+        iv.clipsToBounds = true
+        iv.layer.cornerRadius = 10
+        iv.tag = 7
+        tv.addSubview(iv)
+        return tv
+    }
+
+    func updateUIView(_ tv: UITextView, context: Context) {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = 3
+        tv.attributedText = NSAttributedString(string: text, attributes: [
+            .font: UIFont.preferredFont(forTextStyle: .callout),
+            .foregroundColor: UIColor.label,
+            .paragraphStyle: style
+        ])
+        if let iv = tv.viewWithTag(7) as? UIImageView {
+            iv.image = image
+            iv.frame = CGRect(x: 0, y: 2, width: imageSize, height: imageSize)
+        }
+        tv.textContainer.exclusionPaths = [UIBezierPath(rect: CGRect(x: 0, y: 0, width: imageSize + 12, height: imageSize + 6))]
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? 320
+        let fit = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGSize(width: width, height: max(fit.height, imageSize + 4))
     }
 }

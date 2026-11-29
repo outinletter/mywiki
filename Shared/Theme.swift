@@ -27,6 +27,8 @@ enum Theme {
     static let accent = dynamic(light: (0.10, 0.45, 0.91), dark: (0.66, 0.78, 1.00))
     /// 화면 바탕: 밝게는 거의 흰색(Google 회색 바탕), 어둡게는 깊은 남회색
     static let background = dynamic(light: (0.973, 0.976, 0.980), dark: (0.075, 0.078, 0.10))
+    /// 홈 상단 옅은 하늘색 (어둡게: 깊은 남색)
+    static let headerTint = dynamic(light: (0.85, 0.91, 1.0), dark: (0.11, 0.15, 0.26))
     /// 카드·행 바탕
     static let surface = dynamic(light: (1, 1, 1), dark: (0.14, 0.145, 0.18))
 

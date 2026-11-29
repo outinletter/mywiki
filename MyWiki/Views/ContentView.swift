@@ -5,9 +5,11 @@ enum AppTab: Hashable { case library, recent, search }
 extension EnvironmentValues {
     /// 어느 화면에서든 설정 시트를 여는 동작
     @Entry var openSettings: () -> Void = {}
+    /// 다른 탭으로 이동
+    @Entry var selectTab: (AppTab) -> Void = { _ in }
 }
 
-/// 하단 탭(HIG): 콘텐츠 탭 사전 · 최근 + 맨 끝 검색(role: .search — iOS 26에서는 분리된 검색 버튼).
+/// 하단 탭(HIG): 사전 · 최근 · 검색 3개를 한 묶음으로 균형 있게 배치.
 /// 설정은 자주 쓰지 않는 기능이라 탭에서 빼고 내비게이션 바의 톱니 버튼 → 시트로 연다.
 /// iPad에서는 sidebarAdaptable로 사이드바가 된다.
 struct ContentView: View {
@@ -17,20 +19,21 @@ struct ContentView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("사전", systemImage: "books.vertical", value: AppTab.library) {
+            Tab("사전", systemImage: "house", value: AppTab.library) {
                 LibraryView()
             }
             Tab("최근", systemImage: "clock", value: AppTab.recent) {
                 RecentView()
             }
             .badge(store.pendingCount)
-            Tab(value: AppTab.search, role: .search) {
+            Tab("검색", systemImage: "magnifyingglass", value: AppTab.search) {
                 SearchView()
             }
         }
         .tabViewStyle(.sidebarAdaptable)
         .modifier(MinimizeTabBarOnScroll())
         .environment(\.openSettings, { showSettings = true })
+        .environment(\.selectTab, { tab = $0 })
         .sheet(isPresented: $showSettings) { SettingsView() }
         .alert("문제가 생겼습니다", isPresented: Binding(
             get: { store.errorMessage != nil },
@@ -43,6 +46,7 @@ struct ContentView: View {
         }
         .sensoryFeedback(.success, trigger: store.successCount)
         .onAppear { if store.apiKey.isEmpty { showSettings = true } }
+        .task { await store.seedSamplesIfNeeded() }
         .onOpenURL { _ in
             // 공유 확장에서 mywiki://process 로 넘어오면 최근 탭에서 바로 정리
             tab = .recent
@@ -141,7 +145,8 @@ enum CategoryStyle {
             ("예술", "paintpalette.fill"), ("음악", "music.note"), ("경제", "chart.line.uptrend.xyaxis"),
             ("사회", "person.3.fill"), ("스포츠", "figure.run"), ("여행", "airplane"), ("수학", "function")
         ]
-        return map.first { name.contains($0.0) }?.1 ?? "book.fill"
+        // 배경 없이 윤곽선 아이콘만 쓰도록 .fill 변형은 제거
+        return (map.first { name.contains($0.0) }?.1 ?? "book").replacingOccurrences(of: ".fill", with: "")
     }
 
     /// 밝은 파스텔 (배경, 진한 글자) — 민트, 피치, 하늘, 라벤더, 핑크, 레몬, 세이지, 코랄

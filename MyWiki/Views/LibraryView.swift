@@ -1,41 +1,189 @@
 import SwiftUI
 
-/// 사전 탭: 큰 분류 카드 → 분류 화면(세분류별 목록) → 항목
+/// 사전(홈) 탭: 헤더 · 검색창 · 분류 칩 · 전체 목록(정렬) · 추가 버튼
 struct LibraryView: View {
     @Environment(WikiStore.self) private var store
+    @Environment(\.openSettings) private var openSettings
     @State private var showAdd = false
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
+    @State private var query = ""
+    @State private var selectedCategory: String?     // nil = 전체
+    @State private var sort: SortOrder = .newest
+
+    enum SortOrder: String, CaseIterable, Identifiable {
+        case newest, title, count
+        var id: String { rawValue }
+        var title: LocalizedStringKey {
+            switch self {
+            case .newest: "최신순"
+            case .title: "이름순"
+            case .count: "기록 많은 순"
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 22) {
+                    header
+                    searchField
                     WorkStatusBanner()
 
-                    let tree = store.tree(filter: "")
-                    if tree.isEmpty && !store.isWorking {
+                    if store.topics.isEmpty && !store.isWorking {
                         emptyState
                     } else {
-                        LazyVGrid(columns: columns, spacing: 12) {
-                            ForEach(tree) { category in
-                                NavigationLink(value: CategoryRoute(name: category.name)) {
-                                    CategoryCard(category: category)
+                        categoryChips
+                        section(title: selectedCategory ?? String(localized: "전체 목록")) {
+                            Menu {
+                                Picker("정렬", selection: $sort) {
+                                    ForEach(SortOrder.allCases) { Text($0.title).tag($0) }
                                 }
-                                .buttonStyle(.plain)
+                            } label: {
+                                HStack(spacing: 2) { Text(sort.title); Image(systemName: "chevron.down") }
+                                    .font(.subheadline.weight(.medium))
+                            }
+                        } content: {
+                            if filtered.isEmpty {
+                                ContentUnavailableView.search(text: query)
+                            }
+                            ForEach(filtered) { topic in
+                                NavigationLink(value: topic.id) { TopicCard(topic: topic) }
+                                    .buttonStyle(PressableCardStyle())
                             }
                         }
                     }
                 }
-                .padding()
+                .padding(.horizontal, 18)
+                .padding(.bottom, 96)   // 추가 버튼에 가리지 않게
             }
+            .background(alignment: .top) { HeaderBackground() }
             .background(Theme.background)
-            .navigationTitle("지식사전")
-            .toolbar { WikiToolbar(showAdd: $showAdd) }
+            .toolbar(.hidden, for: .navigationBar)
             .refreshable { await store.processInbox() }
-            .navigationDestination(for: CategoryRoute.self) { CategoryView(name: $0.name) }
+            .overlay(alignment: .bottomTrailing) { addButton }
             .navigationDestination(for: UUID.self) { TopicDetailView(topicID: $0) }
+            .navigationDestination(for: CategoryRoute.self) { CategoryView(name: $0.name) }
             .sheet(isPresented: $showAdd) { AddView() }
         }
+    }
+
+    // MARK: 헤더
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 14) {
+            // 앱 아이콘의 카드 그림만 (배경 박스 없음)
+            LogoMark()
+                .frame(width: 60, height: 60)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("지식사전").font(.largeTitle.bold())
+                Text("지식을 정리하고, 언제든 찾아보세요")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Menu {
+                Button { Task { await store.reorganize() } } label: {
+                    Label("전체 다시 정리", systemImage: "wand.and.stars")
+                }
+                .disabled(store.isWorking || store.topics.count < 2)
+                Button(action: openSettings) { Label("설정", systemImage: "gearshape") }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.headline)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.surface, in: .circle)
+                    .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+            }
+            .accessibilityLabel("더 보기")
+        }
+        .padding(.top, 8)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("지식 검색하기…", text: $query)
+                .submitLabel(.search)
+            if !query.isEmpty {
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                    .accessibilityLabel("검색어 지우기")
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 50)
+        .background(Theme.surface, in: .capsule)
+        .shadow(color: .black.opacity(0.05), radius: 8, y: 2)
+    }
+
+    // MARK: 분류 칩
+
+    private var categoryChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                CategoryChip(name: String(localized: "전체"), icon: "square.grid.2x2",
+                             tint: Theme.accent.opacity(0.15), ink: Theme.accent,
+                             count: store.topics.count, selected: selectedCategory == nil) {
+                    selectedCategory = nil
+                }
+                ForEach(store.tree(filter: "")) { cat in
+                    CategoryChip(name: cat.name, icon: CategoryStyle.icon(cat.name),
+                                 tint: CategoryStyle.color(cat.name), ink: CategoryStyle.ink(cat.name),
+                                 count: cat.subs.reduce(0) { $0 + $1.topics.count },
+                                 selected: selectedCategory == cat.name) {
+                        selectedCategory = selectedCategory == cat.name ? nil : cat.name
+                    }
+                }
+            }
+            .padding(.vertical, 4).padding(.horizontal, 2)
+        }
+        .sensoryFeedback(.selection, trigger: selectedCategory)
+    }
+
+    // MARK: 목록
+
+    private func section<Trailing: View, Content: View>(
+        title: String, @ViewBuilder trailing: () -> Trailing, @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(title).font(.title3.bold())
+                Spacer()
+                trailing()
+            }
+            content()
+        }
+    }
+
+    private var filtered: [WikiTopic] {
+        var list = store.topics
+        if let selectedCategory { list = list.filter { $0.category == selectedCategory } }
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if !q.isEmpty {
+            list = list.filter {
+                $0.title.localizedStandardContains(q) || $0.overview.localizedStandardContains(q)
+                || $0.subcategory.localizedStandardContains(q)
+            }
+        }
+        switch sort {
+        case .newest: list.sort { $0.updated > $1.updated }
+        case .title: list.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case .count: list.sort { $0.entries.count > $1.entries.count }
+        }
+        return list
+    }
+
+    private var addButton: some View {
+        Button { showAdd = true } label: {
+            Image(systemName: "plus")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 60, height: 60)
+                .background(Theme.accent, in: .circle)
+                .shadow(color: Theme.accent.opacity(0.35), radius: 10, y: 5)
+        }
+        .padding(.trailing, 20).padding(.bottom, 16)
+        .keyboardShortcut("n", modifiers: .command)
+        .accessibilityLabel("붙여넣어 추가")
     }
 
     private var emptyState: some View {
@@ -47,40 +195,127 @@ struct LibraryView: View {
             Button("직접 붙여넣어 추가") { showAdd = true }
                 .buttonStyle(.borderedProminent)
         }
-        .padding(.top, 60)
+        .padding(.top, 40)
     }
 }
 
 struct CategoryRoute: Hashable { let name: String }
 
-struct CategoryCard: View {
-    let category: CategoryNode
+/// 상단의 옅은 하늘색 물결 배경
+private struct HeaderBackground: View {
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            LinearGradient(colors: [Theme.headerTint, Theme.background], startPoint: .top, endPoint: .bottom)
+            Circle()
+                .fill(Theme.headerTint)
+                .frame(width: 420, height: 420)
+                .blur(radius: 30)
+                .offset(x: 160, y: -180)
+        }
+        .frame(height: 380)
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
+/// 분류 칩: 아이콘 + 이름 + 개수
+private struct CategoryChip: View {
+    let name: String
+    let icon: String
+    let tint: Color
+    let ink: Color
+    let count: Int
+    let selected: Bool
+    let action: () -> Void
 
     var body: some View {
-        let color = CategoryStyle.color(category.name)
-        let count = category.subs.reduce(0) { $0 + $1.topics.count }
-        VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: CategoryStyle.icon(category.name))
-                .font(.title2)
-                .foregroundStyle(CategoryStyle.ink(category.name))
-                .frame(width: 44, height: 44)
-                .background(Theme.surface.opacity(0.75), in: .rect(cornerRadius: 12))
-            Text(category.name)
-                .font(.headline)
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(ink)
+                    .frame(width: 38, height: 38)
+                HStack(spacing: 6) {
+                    Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(selected ? Theme.accent : .primary)
+                    Text("\(count)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                }
                 .lineLimit(1)
-            Text("항목 \(count) · 세분류 \(category.subs.count)")
-                .font(.caption).foregroundStyle(.secondary)
-            Text(category.subs.map(\.name).joined(separator: ", "))
-                .font(.caption2).foregroundStyle(.tertiary)
-                .lineLimit(1)
+            }
+            .padding(.leading, 6).padding(.trailing, 16).padding(.vertical, 3)
+            .frame(minHeight: 44)
+            .background(selected ? Theme.accent.opacity(0.1) : Theme.surface, in: .capsule)
+            .overlay(Capsule().strokeBorder(selected ? Theme.accent.opacity(0.5) : .clear, lineWidth: 1.5))
+            .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
         }
-        .frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
-        .padding()
-        .background(color.opacity(0.55), in: .rect(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(color))
-        .contentShape(.rect(cornerRadius: 18))
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// 항목 카드: 썸네일 · 제목 · 한 줄 설명 · 분류와 날짜
+struct TopicCard: View {
+    let topic: WikiTopic
+
+    var body: some View {
+        HStack(spacing: 14) {
+            TopicThumbnail(topic: topic, size: 48)
+            // 2행: 제목 + 날짜 / 한 줄 설명
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(topic.title).font(.headline).lineLimit(1).foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                    Text(topic.updated, format: .dateTime.month(.defaultDigits).day())
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Text(firstLine).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(Theme.surface, in: .rect(cornerRadius: 18))
+        .shadow(color: .black.opacity(0.05), radius: 8, y: 2)
+        .contentShape(.rect(cornerRadius: 20))
         .accessibilityElement(children: .combine)
-        .accessibilityHint("분류 열기")
+    }
+
+    private var firstLine: String {
+        topic.overview
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "• ").union(.whitespaces)) }
+            .first { !$0.isEmpty } ?? ""
+    }
+}
+
+/// 위키백과 이미지가 있으면 사진, 없으면 파스텔 아이콘
+struct TopicThumbnail: View {
+    let topic: WikiTopic
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let data = topic.wikipedia?.thumbnailData, let image = UIImage(data: data) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                ZStack {
+                    Image(systemName: CategoryStyle.icon(topic.category))
+                        .font(.system(size: size * 0.38, weight: .semibold))
+                        .foregroundStyle(CategoryStyle.ink(topic.category))
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(.rect(cornerRadius: size * 0.22))
+        .accessibilityHidden(true)
+    }
+}
+
+/// 누르면 살짝 작아지는 카드 버튼 (즉각적인 시각 피드백)
+struct PressableCardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
 }
 
@@ -99,6 +334,7 @@ struct CategoryView: View {
                     }
                 } header: {
                     Label(sub.name, systemImage: "folder")
+                        .foregroundStyle(CategoryStyle.ink(name))
                 } footer: {
                     Text("\(sub.topics.count)개 항목")
                 }
@@ -109,6 +345,45 @@ struct CategoryView: View {
         .navigationTitle(name)
         .overlay {
             if category == nil { ContentUnavailableView("이 분류에 항목이 없습니다", systemImage: "folder") }
+        }
+    }
+}
+
+/// 앱 아이콘과 같은 로고를 벡터로 그린다 (배경 없음 · 다크 모드 대응)
+struct LogoMark: View {
+    var body: some View {
+        Canvas { ctx, size in
+            // 원본 좌표계(약 640×680)를 뷰 크기에 맞춤
+            let s = min(size.width / 640, size.height / 680)
+            ctx.translateBy(x: (size.width - 640 * s) / 2, y: (size.height - 680 * s) / 2)
+            ctx.scaleBy(x: s, y: s)
+            ctx.translateBy(x: -190, y: -150)
+
+            func card(_ rect: CGRect, angle: Double, _ color: Color) {
+                var c = ctx
+                let center = CGPoint(x: rect.midX, y: rect.midY)
+                c.translateBy(x: center.x, y: center.y)
+                c.rotate(by: .degrees(angle))
+                c.translateBy(x: -center.x, y: -center.y)
+                c.fill(RoundedRectangle(cornerRadius: 70).path(in: rect), with: .color(color))
+            }
+            card(CGRect(x: 250, y: 200, width: 520, height: 380), angle: -10, Color(red: 0.86, green: 0.80, blue: 1.0))
+            card(CGRect(x: 250, y: 280, width: 520, height: 380), angle: -4, Color(red: 1.0, green: 0.85, blue: 0.73))
+            card(CGRect(x: 250, y: 370, width: 520, height: 420), angle: 0, Color(red: 0.74, green: 0.93, blue: 0.85))
+
+            var bookmark = Path()
+            bookmark.move(to: CGPoint(x: 640, y: 370))
+            bookmark.addLines([CGPoint(x: 720, y: 370), CGPoint(x: 720, y: 560),
+                               CGPoint(x: 680, y: 525), CGPoint(x: 640, y: 560)])
+            bookmark.closeSubpath()
+            ctx.fill(bookmark, with: .color(Color(red: 0.10, green: 0.45, blue: 0.91)))
+
+            ctx.fill(Capsule().path(in: CGRect(x: 320, y: 470, width: 260, height: 40)),
+                     with: .color(Color(red: 0.10, green: 0.42, blue: 0.31)))
+            for (y, w) in [(550.0, 380.0), (610, 320), (670, 350)] {
+                ctx.fill(Capsule().path(in: CGRect(x: 320, y: y, width: w, height: 28)),
+                         with: .color(Color(red: 0.49, green: 0.77, blue: 0.66)))
+            }
         }
     }
 }

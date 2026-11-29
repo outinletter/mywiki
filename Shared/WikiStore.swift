@@ -290,6 +290,26 @@ final class WikiStore {
         for i in topics[idx].entries.indices { topics[idx].entries[i].content = "" }
     }
 
+    // MARK: 샘플
+
+    /// 처음 한 번만 샘플 테크 지식을 넣고, 온라인이면 위키백과 요약(이미지 포함)을 조용히 붙인다
+    func seedSamplesIfNeeded() async {
+        guard !Self.defaults.bool(forKey: "seededSamples") else { return }
+        Self.defaults.set(true, forKey: "seededSamples")
+        let existing = Set(topics.map(\.title))
+        let new = SampleData.topics.filter { !existing.contains($0.title) }
+        guard !new.isEmpty else { return }
+        topics += new
+        save()
+        guard isOnline else { return }
+        for t in new {
+            guard let summary = await WikipediaService.summary(for: t.title),
+                  let i = topics.firstIndex(where: { $0.id == t.id }) else { continue }
+            topics[i].wikipedia = summary
+            save()
+        }
+    }
+
     // MARK: 위키백과
 
     func fetchWikipedia(for id: UUID) async {
