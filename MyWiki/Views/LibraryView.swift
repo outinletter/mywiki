@@ -28,7 +28,6 @@ struct LibraryView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     header
                     searchField
-                    if !trimmedQuery.isEmpty { webSearchButton }
                     WorkStatusBanner()
 
                     if store.topics.isEmpty && !store.isWorking {
@@ -110,34 +109,27 @@ struct LibraryView: View {
             TextField("지식 검색하기…", text: $query)
                 .submitLabel(.search)
             if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                    .frame(width: 32, height: 44).contentShape(.rect) }
                     .accessibilityLabel("검색어 지우기")
             }
+            Button { showBrowser = true } label: {
+                Text("Google")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 38)
+                    .background(Theme.accent, in: .capsule)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(PressableCardStyle())
+            .accessibilityLabel("Google에서 검색")
         }
-        .padding(.horizontal, 16)
+        .padding(.leading, 16).padding(.trailing, 6)
         .frame(minHeight: 50)
         .background(Theme.surface, in: .capsule)
         .shadow(color: .black.opacity(0.05), radius: 8, y: 2)
-    }
-
-    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    /// 검색어가 있으면 같은 말로 웹에서도 찾을 수 있게
-    private var webSearchButton: some View {
-        Button { showBrowser = true } label: {
-            HStack(spacing: 10) {
-                Text("Google에서 \"\(trimmedQuery)\" 검색").lineLimit(1)
-                Spacer(minLength: 8)
-                Image(systemName: "arrow.up.right").accessibilityHidden(true)
-            }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Theme.accent)
-            .padding(.horizontal, 16)
-            .frame(minHeight: 48)
-            .background(Theme.accent.opacity(0.1), in: .capsule)
-            .contentShape(.capsule)
-        }
-        .buttonStyle(PressableCardStyle())
     }
 
     // MARK: 분류 칩
