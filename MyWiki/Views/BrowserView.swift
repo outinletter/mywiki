@@ -219,7 +219,8 @@ final class BrowserModel: NSObject, WKNavigationDelegate, WKUIDelegate {
             target = u
         } else {
             var c = URLComponents(string: "https://www.google.com/search")
-            c?.queryItems = [URLQueryItem(name: "q", value: text)]
+            // udm=50: 구글 AI 모드를 기본으로
+            c?.queryItems = [URLQueryItem(name: "q", value: text), URLQueryItem(name: "udm", value: "50")]
             target = c?.url
         }
         guard let target else { return }

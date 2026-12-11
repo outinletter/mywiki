@@ -13,6 +13,7 @@ struct LibraryView: View {
     @State private var captured: Data?
     @State private var photoFailed = false
     @State private var query = ""
+    @FocusState private var searching: Bool
     @State private var selectedCategory: String?     // nil = 전체
     @State private var sort: SortOrder = .newest
 
@@ -68,7 +69,8 @@ struct LibraryView: View {
             .keyboardDismissButton()
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await store.processInbox() }
-            .overlay(alignment: .bottomTrailing) { addButton }
+            // 입력 중에는 키보드 닫기 버튼과 겹치지 않게 추가 버튼을 숨긴다
+            .overlay(alignment: .bottomTrailing) { if !searching { addButton } }
             .navigationDestination(for: UUID.self) { TopicDetailView(topicID: $0) }
             .navigationDestination(for: CategoryRoute.self) { CategoryView(name: $0.name) }
             .sheet(isPresented: $showAdd) { AddView() }
@@ -136,6 +138,7 @@ struct LibraryView: View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             TextField("지식 검색하기…", text: $query)
+                .focused($searching)
                 .submitLabel(.search)
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
@@ -153,7 +156,7 @@ struct LibraryView: View {
                 Image(systemName: "camera").font(.title3).frame(width: 44, height: 44).contentShape(.rect)
             }
             .accessibilityLabel("사진으로 검색")
-            Button { browser = BrowserRequest(query: query) } label: {
+            Button { searching = false; browser = BrowserRequest(query: query) } label: {
                 Text("Google")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
