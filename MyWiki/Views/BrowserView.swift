@@ -46,10 +46,11 @@ struct BrowserView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("닫기") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button("닫기", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("위키에 저장") { Task { await save() } }
+                        .buttonStyle(.borderedProminent)
                         .disabled(model.url == nil || model.isLoading || model.loadError != nil)
                         .keyboardShortcut("s", modifiers: .command)
                 }
@@ -97,7 +98,7 @@ struct BrowserView: View {
         }
         .padding(.horizontal, 14)
         .frame(minHeight: 44)
-        .background(Theme.surface, in: .capsule)
+        .background(Color(.tertiarySystemFill), in: .capsule)
         .padding(.horizontal, 12).padding(.vertical, 8)
     }
 
