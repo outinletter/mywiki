@@ -25,12 +25,12 @@ enum AppTheme: String, CaseIterable, Identifiable {
 enum Theme {
     /// 밝게: Google 블루 / 어둡게: 파스텔 블루
     static let accent = dynamic(light: (0.10, 0.45, 0.91), dark: (0.66, 0.78, 1.00))
-    /// 화면 바탕: 밝게는 거의 흰색(Google 회색 바탕), 어둡게는 깊은 남회색
-    static let background = dynamic(light: (0.973, 0.976, 0.980), dark: (0.075, 0.078, 0.10))
-    /// 홈 상단 옅은 하늘색 (어둡게: 깊은 남색)
-    static let headerTint = dynamic(light: (0.85, 0.91, 1.0), dark: (0.11, 0.15, 0.26))
+    /// 화면 바탕: 웜 아이보리 (어둡게: 따뜻한 짙은 회색)
+    static let background = dynamic(light: (0.980, 0.969, 0.945), dark: (0.110, 0.102, 0.090))
+    /// 홈 상단의 크림색 (어둡게: 짙은 갈색)
+    static let headerTint = dynamic(light: (0.973, 0.910, 0.800), dark: (0.180, 0.149, 0.102))
     /// 카드·행 바탕
-    static let surface = dynamic(light: (1, 1, 1), dark: (0.14, 0.145, 0.18))
+    static let surface = dynamic(light: (1, 1, 1), dark: (0.169, 0.157, 0.141))
 
     static func dynamic(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
         Color(UIColor { trait in

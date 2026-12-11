@@ -264,7 +264,7 @@ struct BrowserRequest: Identifiable {
     var photo: Data?
 }
 
-/// 상단의 옅은 하늘색 물결 배경
+/// 상단의 옅은 크림색 물결 배경
 private struct HeaderBackground: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
