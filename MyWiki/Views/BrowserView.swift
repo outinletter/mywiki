@@ -10,9 +10,13 @@ struct BrowserView: View {
     @State private var address: String
     @State private var savedCount = 0
     @State private var notice: String?
+    @State private var needsSelection = false
     @FocusState private var editing: Bool
 
-    init(query: String = "") {
+    private let photo: Data?
+
+    init(query: String = "", photo: Data? = nil) {
+        self.photo = photo
         _address = State(initialValue: query)
     }
 
@@ -69,12 +73,26 @@ struct BrowserView: View {
                 }
             }
             .sensoryFeedback(.success, trigger: savedCount)
+            .alert("담을 글을 선택해 주세요", isPresented: $needsSelection) {
+                Button("확인", role: .cancel) {}
+            } message: {
+                Text("사진 검색 결과에서 원하는 글을 길게 눌러 선택한 뒤 \"위키에 저장\"을 누르세요.")
+            }
             .onAppear {
-                if address.trimmingCharacters(in: .whitespaces).isEmpty { editing = true } else { model.open(address) }
+                guard model.url == nil else { return }
+                if let photo {
+                    model.search(photo: photo)
+                } else if address.trimmingCharacters(in: .whitespaces).isEmpty {
+                    editing = true
+                } else {
+                    model.open(address)
+                }
             }
             .onChange(of: model.url) { _, url in
                 notice = nil
-                if !editing, let url { address = GoogleURL.query(from: url.absoluteString) ?? url.absoluteString }
+                if !editing, let url {
+                    address = Self.isPhotoResult(url) ? "" : GoogleURL.query(from: url.absoluteString) ?? url.absoluteString
+                }
             }
         }
     }
@@ -126,12 +144,23 @@ struct BrowserView: View {
         }
     }
 
+    private static func isPhotoResult(_ url: URL) -> Bool {
+        url.host?.contains("google.") == true && url.path == "/search"
+            && GoogleURL.query(from: url.absoluteString)?.isEmpty != false
+    }
+
     private func save() async {
         guard let url = model.url?.absoluteString else { return }
         var text = await model.evaluate("window.getSelection().toString()")
         // 구글 검색 결과 화면은 긁어오지 않고 검색어로 정리한다
         if text.isEmpty && GoogleURL.query(from: url) == nil {
             text = await model.evaluate("(document.querySelector('article, main') || document.body).innerText")
+        }
+        // 사진 검색 결과는 검색어가 없어 선택한 글이 있어야 담을 수 있다
+        if text.isEmpty, let current = model.url, Self.isPhotoResult(current) {
+            notice = nil
+            needsSelection = true
+            return
         }
         savedCount += 1
         store.errorMessage = nil
@@ -153,7 +182,7 @@ final class BrowserModel: NSObject, WKNavigationDelegate, WKUIDelegate {
     var canGoForward = false
     var loadError: String?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
-    @ObservationIgnored private var requested: URL?
+    @ObservationIgnored private var requested: URLRequest?
 
     override init() {
         super.init()
@@ -194,14 +223,42 @@ final class BrowserModel: NSObject, WKNavigationDelegate, WKUIDelegate {
             target = c?.url
         }
         guard let target else { return }
-        requested = target
+        load(URLRequest(url: target))
+    }
+
+    /// 사진을 줄이고(위치 등 메타데이터 제거) 구글 렌즈에 올려 결과를 연다
+    func search(photo: Data) {
+        guard let image = UIImage(data: photo) else {
+            loadError = String(localized: "사진을 읽을 수 없습니다. 다른 사진을 골라 주세요.")
+            return
+        }
+        let scale = min(1, 1200 / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let jpeg = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.85) { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        let boundary = "mywiki-\(UUID().uuidString)"
+        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"encoded_image\"; filename=\"photo.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n".utf8)
+        body.append(jpeg)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        var request = URLRequest(url: URL(string: "https://lens.google.com/v3/upload?ep=ccm&hl=ko&st=\(Int(Date().timeIntervalSince1970 * 1000))")!)
+        request.httpMethod = "POST"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        load(request)
+    }
+
+    private func load(_ request: URLRequest) {
+        requested = request
         loadError = nil
-        webView.load(URLRequest(url: target))
+        webView.load(request)
     }
 
     func retry() {
         loadError = nil
-        if let requested, webView.url == nil { webView.load(URLRequest(url: requested)) } else { webView.reload() }
+        if let requested, webView.url == nil { webView.load(requested) } else { webView.reload() }
     }
 
     func evaluate(_ script: String) async -> String {
@@ -223,6 +280,33 @@ final class BrowserModel: NSObject, WKNavigationDelegate, WKUIDelegate {
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         webView.load(navigationAction.request)
         return nil
+    }
+}
+
+/// 시스템 카메라
+struct CameraPicker: UIViewControllerRepresentable {
+    let onCapture: (Data) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.delegate = context.coordinator
+        return picker
+    }
+    func updateUIViewController(_ picker: UIImagePickerController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: CameraPicker
+        init(_ parent: CameraPicker) { self.parent = parent }
+
+        func imagePickerController(_ picker: UIImagePickerController,
+                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let data = (info[.originalImage] as? UIImage)?.jpegData(compressionQuality: 0.9) { parent.onCapture(data) }
+            parent.dismiss()
+        }
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { parent.dismiss() }
     }
 }
 

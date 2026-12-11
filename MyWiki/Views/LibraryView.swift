@@ -1,11 +1,17 @@
 import SwiftUI
+import PhotosUI
 
 /// 사전(홈) 탭: 헤더 · 검색창 · 분류 칩 · 전체 목록(정렬) · 추가 버튼
 struct LibraryView: View {
     @Environment(WikiStore.self) private var store
     @Environment(\.openSettings) private var openSettings
     @State private var showAdd = false
-    @State private var showBrowser = false
+    @State private var browser: BrowserRequest?
+    @State private var showPhotos = false
+    @State private var photoItem: PhotosPickerItem?
+    @State private var showCamera = false
+    @State private var captured: Data?
+    @State private var photoFailed = false
     @State private var query = ""
     @State private var selectedCategory: String?     // nil = 전체
     @State private var sort: SortOrder = .newest
@@ -66,7 +72,29 @@ struct LibraryView: View {
             .navigationDestination(for: UUID.self) { TopicDetailView(topicID: $0) }
             .navigationDestination(for: CategoryRoute.self) { CategoryView(name: $0.name) }
             .sheet(isPresented: $showAdd) { AddView() }
-            .fullScreenCover(isPresented: $showBrowser) { BrowserView(query: query) }
+            .fullScreenCover(item: $browser) { BrowserView(query: $0.query, photo: $0.photo) }
+            .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                photoItem = nil
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        browser = BrowserRequest(photo: data)
+                    } else {
+                        photoFailed = true
+                    }
+                }
+            }
+            .fullScreenCover(isPresented: $showCamera, onDismiss: {
+                if let data = captured { captured = nil; browser = BrowserRequest(photo: data) }
+            }) {
+                CameraPicker { captured = $0 }.ignoresSafeArea()
+            }
+            .alert("사진을 불러오지 못했습니다", isPresented: $photoFailed) {
+                Button("확인", role: .cancel) {}
+            } message: {
+                Text("인터넷 연결을 확인하거나 다른 사진을 골라 주세요.")
+            }
         }
     }
 
@@ -89,7 +117,7 @@ struct LibraryView: View {
                     Label("전체 다시 정리", systemImage: "wand.and.stars")
                 }
                 .disabled(store.isWorking || store.topics.count < 2)
-                Button { showBrowser = true } label: { Label("웹 검색", systemImage: "safari") }
+                Button { browser = BrowserRequest() } label: { Label("웹 검색", systemImage: "safari") }
                     .keyboardShortcut("l", modifiers: .command)
                 Button(action: openSettings) { Label("설정", systemImage: "gearshape") }
             } label: {
@@ -114,7 +142,18 @@ struct LibraryView: View {
                     .frame(width: 32, height: 44).contentShape(.rect) }
                     .accessibilityLabel("검색어 지우기")
             }
-            Button { showBrowser = true } label: {
+            Menu {
+                Section("사진은 Google로 전송됩니다") {
+                    Button("사진 보관함", systemImage: "photo.on.rectangle") { showPhotos = true }
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button("사진 찍기", systemImage: "camera") { showCamera = true }
+                    }
+                }
+            } label: {
+                Image(systemName: "camera").font(.title3).frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .accessibilityLabel("사진으로 검색")
+            Button { browser = BrowserRequest(query: query) } label: {
                 Text("Google")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
@@ -218,6 +257,12 @@ struct LibraryView: View {
 }
 
 struct CategoryRoute: Hashable { let name: String }
+
+struct BrowserRequest: Identifiable {
+    let id = UUID()
+    var query = ""
+    var photo: Data?
+}
 
 /// 상단의 옅은 하늘색 물결 배경
 private struct HeaderBackground: View {
