@@ -5,6 +5,7 @@ struct LibraryView: View {
     @Environment(WikiStore.self) private var store
     @Environment(\.openSettings) private var openSettings
     @State private var showAdd = false
+    @State private var showBrowser = false
     @State private var query = ""
     @State private var selectedCategory: String?     // nil = 전체
     @State private var sort: SortOrder = .newest
@@ -64,6 +65,7 @@ struct LibraryView: View {
             .navigationDestination(for: UUID.self) { TopicDetailView(topicID: $0) }
             .navigationDestination(for: CategoryRoute.self) { CategoryView(name: $0.name) }
             .sheet(isPresented: $showAdd) { AddView() }
+            .fullScreenCover(isPresented: $showBrowser) { BrowserView(query: query) }
         }
     }
 
@@ -108,8 +110,13 @@ struct LibraryView: View {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
                     .accessibilityLabel("검색어 지우기")
             }
+            Button { showBrowser = true } label: {
+                Image(systemName: "globe").font(.title3).frame(width: 44, height: 44).contentShape(.rect)
+            }
+            .keyboardShortcut("l", modifiers: .command)
+            .accessibilityLabel("웹에서 검색")
         }
-        .padding(.horizontal, 16)
+        .padding(.leading, 16).padding(.trailing, 6)
         .frame(minHeight: 50)
         .background(Theme.surface, in: .capsule)
         .shadow(color: .black.opacity(0.05), radius: 8, y: 2)
@@ -365,10 +372,13 @@ struct LogoMark: View {
                 c.translateBy(x: center.x, y: center.y)
                 c.rotate(by: .degrees(angle))
                 c.translateBy(x: -center.x, y: -center.y)
+                if rect.minY > 200 {   // 앞 카드는 뒤 카드에 그림자를 드리워 경계를 또렷하게
+                    c.addFilter(.shadow(color: Color(red: 0.11, green: 0.08, blue: 0.25).opacity(0.35), radius: 14 * s, y: -12 * s))
+                }
                 c.fill(RoundedRectangle(cornerRadius: 70).path(in: rect), with: .color(color))
             }
-            card(CGRect(x: 250, y: 200, width: 520, height: 380), angle: -10, Color(red: 0.86, green: 0.80, blue: 1.0))
-            card(CGRect(x: 250, y: 280, width: 520, height: 380), angle: -4, Color(red: 1.0, green: 0.85, blue: 0.73))
+            card(CGRect(x: 250, y: 200, width: 520, height: 380), angle: -10, Color(red: 0.70, green: 0.61, blue: 1.0))
+            card(CGRect(x: 250, y: 280, width: 520, height: 380), angle: -4, Color(red: 1.0, green: 0.74, blue: 0.52))
             card(CGRect(x: 250, y: 370, width: 520, height: 420), angle: 0, Color(red: 0.74, green: 0.93, blue: 0.85))
 
             var bookmark = Path()
