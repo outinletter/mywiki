@@ -134,6 +134,7 @@ struct EditTopicView: View {
             }
             .navigationTitle("항목 편집")
             .navigationBarTitleDisplayMode(.inline)
+            .keyboardDismissButton()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

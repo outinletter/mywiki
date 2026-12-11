@@ -60,6 +60,21 @@ struct ContentView: View {
 
 // MARK: - 공용 구성요소
 
+extension View {
+    /// 키보드 위 오른쪽의 "키보드 닫기" 버튼. 화면(NavigationStack 안)마다 한 번만 붙인다.
+    func keyboardDismissButton() -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("키보드 닫기", systemImage: "keyboard.chevron.compact.down") {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+}
+
 /// 정리 진행 중 / 대기열 안내 배너
 struct WorkStatusBanner: View {
     @Environment(WikiStore.self) private var store

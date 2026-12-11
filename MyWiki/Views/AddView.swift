@@ -29,6 +29,7 @@ struct AddView: View {
             }
             .navigationTitle("붙여넣어 추가")
             .navigationBarTitleDisplayMode(.inline)
+            .keyboardDismissButton()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

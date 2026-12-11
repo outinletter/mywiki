@@ -59,6 +59,7 @@ struct LibraryView: View {
             }
             .background(alignment: .top) { HeaderBackground() }
             .background(Theme.background)
+            .keyboardDismissButton()
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await store.processInbox() }
             .overlay(alignment: .bottomTrailing) { addButton }

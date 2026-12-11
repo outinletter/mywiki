@@ -99,6 +99,7 @@ struct SettingsView: View {
             .themedBackground()
             .navigationTitle("설정")
             .navigationBarTitleDisplayMode(.inline)
+            .keyboardDismissButton()
             .toolbar {
                 if showsDone {
                     ToolbarItem(placement: .confirmationAction) { Button("완료") { dismiss() } }

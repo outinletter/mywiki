@@ -44,6 +44,7 @@ struct BrowserView: View {
             .safeAreaInset(edge: .bottom) { statusArea }
             .navigationTitle("웹 검색")
             .navigationBarTitleDisplayMode(.inline)
+            .keyboardDismissButton()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("닫기", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction)
