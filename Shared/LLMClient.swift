@@ -10,19 +10,23 @@ protocol LLMClient {
 extension GeminiService: LLMClient {}
 
 enum LLMProvider: String, CaseIterable, Identifiable {
-    case groq, gemini
+    case groq, gemini, openai, claude
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
         case .groq: String(localized: "Groq (무료 · 빠름)")
         case .gemini: String(localized: "Google Gemini")
+        case .openai: String(localized: "ChatGPT (OpenAI)")
+        case .claude: String(localized: "Claude (Anthropic)")
         }
     }
     var defaultModel: String {
         switch self {
         case .groq: "openai/gpt-oss-120b"
         case .gemini: GeminiService.defaultModel
+        case .openai: "gpt-5-mini"
+        case .claude: ClaudeService.defaultModel
         }
     }
     var keyAccount: String { rawValue }
@@ -32,6 +36,8 @@ enum LLMProvider: String, CaseIterable, Identifiable {
         let order: [String] = switch self {
         case .groq: ["gpt-oss-120b", "gpt-oss", "llama-3.3-70b", "qwen", "llama-4", "70b"]
         case .gemini: ["flash-lite", "flash"]
+        case .openai: ["gpt-5-mini", "mini", "gpt-5", "gpt-4"]
+        case .claude: [ClaudeService.defaultModel, "opus", "sonnet"]
         }
         for key in order { if let m = list.first(where: { $0.contains(key) }) { return m } }
         return list.first
@@ -40,6 +46,8 @@ enum LLMProvider: String, CaseIterable, Identifiable {
         switch self {
         case .groq: URL(string: "https://console.groq.com/keys")!
         case .gemini: URL(string: "https://aistudio.google.com/apikey")!
+        case .openai: URL(string: "https://platform.openai.com/api-keys")!
+        case .claude: URL(string: "https://platform.claude.com/settings/keys")!
         }
     }
 
@@ -47,6 +55,8 @@ enum LLMProvider: String, CaseIterable, Identifiable {
         switch self {
         case .groq: try OpenAICompatibleService(baseURL: "https://api.groq.com/openai/v1", provider: "Groq", apiKey: apiKey, model: model)
         case .gemini: try GeminiService(apiKey: apiKey, model: model)
+        case .openai: try OpenAICompatibleService(baseURL: "https://api.openai.com/v1", provider: "OpenAI", apiKey: apiKey, model: model)
+        case .claude: try ClaudeService(apiKey: apiKey, model: model)
         }
     }
 }
@@ -88,7 +98,9 @@ struct OpenAICompatibleService: LLMClient {
             throw OpenAICompatibleError.http(provider, http.statusCode, errorMessage(json))
         }
         let ids = (json?["data"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String }
-        return ids.filter { !["whisper", "tts", "guard", "playai", "orpheus"].contains(where: $0.contains) }.sorted()
+        let excluded = ["whisper", "tts", "guard", "playai", "orpheus", "embedding", "dall-e", "image", "audio",
+                        "realtime", "transcribe", "moderation", "sora", "davinci", "babbage", "search", "codex", "instruct"]
+        return ids.filter { id in !excluded.contains(where: id.contains) }.sorted()
     }
 
     func generateText(_ prompt: String) async throws -> String {
@@ -107,9 +119,9 @@ struct OpenAICompatibleService: LLMClient {
     private func call(_ prompt: String, json: Bool) async throws -> String {
         var body: [String: Any] = [
             "model": model,
-            "messages": [["role": "user", "content": prompt]],
-            "temperature": 0.3
+            "messages": [["role": "user", "content": prompt]]
         ]
+        if provider != "OpenAI" { body["temperature"] = 0.3 }   // OpenAI 최신 모델은 기본값만 허용
         if json { body["response_format"] = ["type": "json_object"] }
         if model.contains("gpt-oss") { body["reasoning_effort"] = "low" }   // 정리 작업은 얕은 추론으로 충분
         let bodyData = try JSONSerialization.data(withJSONObject: body)
@@ -134,7 +146,7 @@ struct OpenAICompatibleService: LLMClient {
             lastError = OpenAICompatibleError.http(provider, status, errorMessage(obj))
             // 모델 이름이 맞지 않으면(없거나 단종) 사용 가능한 모델로 바꿔 한 번 더 시도
             if (status == 404 || status == 400) && errorMessage(obj).localizedCaseInsensitiveContains("model"), attempt == 0,
-               let list = try? await listModels(), let replacement = LLMProvider.groq.preferredModel(from: list), replacement != model {
+               let list = try? await listModels(), let replacement = (provider == "OpenAI" ? LLMProvider.openai : .groq).preferredModel(from: list), replacement != model {
                 var retry = self
                 retry.model = replacement
                 return try await retry.call(prompt, json: json)

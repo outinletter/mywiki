@@ -20,9 +20,10 @@ struct SettingsView: View {
                     Picker("AI 제공사", selection: $store.provider) {
                         ForEach(LLMProvider.allCases) { Text($0.displayName).tag($0) }
                     }
-                    .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } header: {
+                    Text("AI 제공사")
                 }
 
                 // 2. API 키 + 연결 상태
@@ -39,12 +40,14 @@ struct SettingsView: View {
                     }
                     connectionRow
                     Link(destination: store.provider.keyURL) {
-                        Label("무료 API 키 발급받기", systemImage: "key")
+                        Label("API 키 발급받기", systemImage: "key")
                     }
                 } header: {
                     Text("API 키")
                 } footer: {
-                    Text("키는 이 기기의 키체인에만 저장되며, 제공사별로 따로 보관됩니다.")
+                    Text(store.provider == .openai || store.provider == .claude
+                         ? "API는 사용량만큼 요금이 청구됩니다(ChatGPT Plus·Claude Pro 구독과 별개). 정리할 내용은 선택한 제공사로 전송되며, 키는 이 기기의 키체인에만 저장됩니다."
+                         : "정리할 내용은 선택한 제공사로 전송됩니다. 키는 이 기기의 키체인에만 저장되며, 제공사별로 따로 보관됩니다.")
                 }
 
                 // 3. 모델 (연결되면 실제 사용 가능한 목록에서 고름)
@@ -60,9 +63,12 @@ struct SettingsView: View {
                 } header: {
                     Text("모델")
                 } footer: {
-                    Text(store.provider == .groq
-                         ? "키를 확인하면 사용 가능한 모델 중 가장 알맞은 것을 자동으로 고릅니다. (추천: gpt-oss-120b)"
-                         : "키를 확인하면 flash-lite 모델을 자동으로 고릅니다. 혼잡하면 다른 flash 모델로 전환합니다.")
+                    switch store.provider {
+                    case .groq: Text("키를 확인하면 사용 가능한 모델 중 가장 알맞은 것을 자동으로 고릅니다. (추천: gpt-oss-120b)")
+                    case .gemini: Text("키를 확인하면 flash-lite 모델을 자동으로 고릅니다. 혼잡하면 다른 flash 모델로 전환합니다.")
+                    case .openai: Text("키를 확인하면 사용 가능한 모델 중 가벼운(mini) 모델을 먼저 고릅니다.")
+                    case .claude: Text("기본은 Claude Opus 5.5입니다. 비용을 줄이려면 Sonnet이나 Haiku를 고르세요.")
+                    }
                 }
 
                 // 4. 정리 스타일

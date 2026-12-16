@@ -12,7 +12,7 @@
 ## 다음 할 일
 - [ ] 기기 확인: 오프라인 질문 저장→연결 시 정리, 저장 후 홈 목록, 시사 탭, 복사, 영문 병기 (MyWiki/Views/)
 - [ ] 실제 ChatGPT·Gemini 공유 링크로 읽기 확인, 저장됨 버튼·카드 검색 확인 (기기)
-- [ ] ChatGPT·Claude API 연결 추가 여부 (사용자 결정, Shared/LLMClient.swift)
+- [ ] ChatGPT·Claude 키로 연결·정리 확인 (기기, Shared/ClaudeService.swift·LLMClient.swift)
 - [ ] App Store Connect 앱 이름을 MyWiki로 (사용자 확인 후)
 - [ ] 심사 전: 연령 등급 '제한 없는 웹 접근' 답변 확인
 - [ ] 아이폰에서 공유→앱 열림→정리→병합 흐름 확인 (사용자)
@@ -25,6 +25,7 @@
 - 공유 확장에서 앱 열기는 응답자 체인 openURL 우회(비공식) — 심사 거절 위험 있음, 실패 시 확장 안에서 처리
 - TestFlight: 1.0 (3)까지 업로드됨. 다음 업로드 전 CURRENT_PROJECT_VERSION 4로. 2027-04부터 iOS 27 SDK 필수
 - Gemini 검색 그라운딩은 무료 한도가 작아 앱에서는 사용 안 함
+- 제공사 4종: Groq(기본)·Gemini·ChatGPT·Claude(HTTP 직접, claude-opus-5-5, effort low). 실제 키로 미검증. 처리방침에 OpenAI·Anthropic 전송 명시 필요
 - 기본 제공사 Groq `openai/gpt-oss-120b`(무료 약 1,000회/일). Gemini 3.8 Flash 무료는 하루 약 20회라 부족
 - 이전 Gemini 모델 설정은 standard UserDefaults에 있었음 → 새 키(model.gemini)로 이전 안 됨, 기본값 사용
 
@@ -33,6 +34,7 @@
 - 사진 검색은 lens.google.com/v3/upload(비공식 주소)에 POST — 안 되면 여기부터 확인. 개인정보 처리방침에 "고른 사진이 Google로 전송" 명시 필요
 
 ## 최근 세션 로그
+- 2026-12-17 — ChatGPT·Claude 제공사 추가 / 실제 키 확인 남음
 - 2026-12-17 — 카드 내 검색, 대화 공유 링크, 아이콘 변경, 저장됨 버튼, 검색어 지우기 / 기기 확인 남음
 - 2026-12-17 — MyWiki 이름 변경, 오프라인 질문 대기열, 시사 탭, 홈 목록 표시 수정, 복사, 영문 병기 / 기기 확인·TestFlight 남음
 - 2026-12-11 — 구글 검색 기본 AI 모드(udm=50), 입력 중 ＋ 버튼 숨김, 푸시·아이폰 설치 / 기기 확인·TestFlight 미반영
@@ -42,4 +44,3 @@
 - 2026-12-11 — Google 버튼을 검색창 안으로 이동, 푸시·아이폰 설치 / TestFlight 미반영
 - 2026-12-11 — 지구본→글자 버튼, 브라우저 버튼 HIG 정리(닫기 X·저장 강조·주소창 대비), 푸시 / TestFlight 미반영
 - 2026-12-11 — 앱 내 구글 검색 + 위키에 저장 추가, TestFlight 1.0 (3) 업로드·푸시 / 기기 확인 남음
-- 2026-12-04 — 아이콘 카드 경계 강조 시안 A~E(docs/icon-edges.png, 생성 코드 icon-edges.py) / D안(진한 색+그림자) 아이콘·헤더 로고에 적용·설치, TestFlight 미반영·미커밋
