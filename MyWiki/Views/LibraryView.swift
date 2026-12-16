@@ -56,10 +56,18 @@ struct LibraryView: View {
                             if filtered.isEmpty {
                                 ContentUnavailableView.search(text: query)
                             }
-                            ForEach(filtered) { topic in
-                                NavigationLink(value: topic.id) { TopicCard(topic: topic) }
-                                    .buttonStyle(PressableCardStyle())
-                                    .contextMenu { CopyButton(text: topic.copyText) }
+                            if selectedCategory == nil {
+                                ForEach(filtered) { card($0) }
+                            } else {
+                                // 분류를 고르면 소분류(도시 등)별로 묶어 보여 준다
+                                ForEach(subgroups, id: \.name) { group in
+                                    Label("\(group.name) \(group.topics.count)", systemImage: "folder")
+                                        .font(.headline)
+                                        .foregroundStyle(.secondary)
+                                        .padding(.top, 6)
+                                        .accessibilityAddTraits(.isHeader)
+                                    ForEach(group.topics) { card($0) }
+                                }
                             }
                         }
                     }
@@ -69,6 +77,10 @@ struct LibraryView: View {
             }
             .background(alignment: .top) { HeaderBackground() }
             .background(Theme.background)
+            // 내비게이션 바가 없어 스크롤한 글이 시계와 겹치지 않게 상태 표시줄을 가린다
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Color.clear.frame(height: 0).background(Theme.headerTint)
+            }
             .keyboardDismissButton()
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { await store.processInbox() }
@@ -288,6 +300,18 @@ struct LibraryView: View {
         case .count: list.sort { $0.entries.count > $1.entries.count }
         }
         return list
+    }
+
+    private var subgroups: [(name: String, topics: [WikiTopic])] {
+        Dictionary(grouping: filtered, by: \.subcategory)
+            .sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+            .map { (name: $0.key, topics: $0.value) }
+    }
+
+    private func card(_ topic: WikiTopic) -> some View {
+        NavigationLink(value: topic.id) { TopicCard(topic: topic) }
+            .buttonStyle(PressableCardStyle())
+            .contextMenu { CopyButton(text: topic.copyText) }
     }
 
     private var addButton: some View {

@@ -292,6 +292,7 @@ final class WikiStore {
             다음은 개인 MyWiki의 항목 목록이다. 정리 계획을 세워라.
             - merges: 같은 대상·개념을 다루는 중복 항목 묶음. keepId에 남길 항목, mergeIds에 합쳐서 없앨 항목들.
             - updates: 분류명이 제각각인 것(예: "동물"과 "동물류")을 하나로 통일하거나, 잘못 분류된 항목을 옮기거나, 제목을 더 나은 표제어로 바꿀 항목만.
+            - 아래 분류 규칙에 어긋나는 subcategory도 updates에 넣어 고쳐라.
             - 바꿀 것이 없으면 빈 배열. 확실한 경우만 제안하라.
             \(self.styleGuideBlock)
             항목: \(self.indexJSON())
@@ -430,7 +431,9 @@ final class WikiStore {
     /// 모든 정리 프롬프트에 붙는 표기 규칙 + 사용자 지침
     private var styleGuideBlock: String {
         let names = "표기 규칙: 한국어로 쓸 때 고유명사(인명·지명·기관·기업·제품·작품명 등)는 처음 나올 때 괄호로 영문을 병기하라. 예: 아이작 뉴턴(Isaac Newton), 엔비디아(NVIDIA). title이 고유명사면 title에도 병기하라. category·subcategory와 일반명사에는 붙이지 말고, 영문 표기가 확실하지 않으면 생략하라."
-        return styleGuide.trimmed.isEmpty ? names : "\(names)\n사용자의 정리 스타일 지침(항상 따를 것): \(styleGuide.trimmed)"
+        let places = "분류 규칙: category가 관광·여행이면 subcategory는 반드시 그 대상이 있는 도시 이름으로 하라(예: 관광 › 마드리드). 도시를 특정할 수 없으면 나라 이름을 쓰라."
+        let rules = "\(names)\n\(places)"
+        return styleGuide.trimmed.isEmpty ? rules : "\(rules)\n사용자의 정리 스타일 지침(항상 따를 것): \(styleGuide.trimmed)"
     }
 
     private func indexJSON() -> String {
