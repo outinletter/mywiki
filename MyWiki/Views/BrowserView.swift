@@ -9,6 +9,7 @@ struct BrowserView: View {
     @State private var model = BrowserModel()
     @State private var address: String
     @State private var savedCount = 0
+    @State private var savedURL: URL?     // 저장한 페이지에서는 버튼을 흐리게
     @State private var notice: String?
     @State private var needsSelection = false
     @FocusState private var editing: Bool
@@ -54,9 +55,9 @@ struct BrowserView: View {
                     Button("닫기", systemImage: "xmark") { dismiss() }.keyboardShortcut(.cancelAction)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("위키에 저장") { Task { await save() } }
+                    Button(isSaved ? "저장됨" : "위키에 저장") { Task { await save() } }
                         .buttonStyle(.borderedProminent)
-                        .disabled(model.url == nil || model.isLoading || model.loadError != nil)
+                        .disabled(isSaved || model.url == nil || model.isLoading || model.loadError != nil)
                         .keyboardShortcut("s", modifiers: .command)
                 }
                 ToolbarItemGroup(placement: .bottomBar) {
@@ -96,6 +97,8 @@ struct BrowserView: View {
             }
         }
     }
+
+    private var isSaved: Bool { savedURL != nil && savedURL == model.url }
 
     private var addressField: some View {
         HStack(spacing: 10) {
@@ -163,6 +166,7 @@ struct BrowserView: View {
             return
         }
         savedCount += 1
+        savedURL = model.url
         store.errorMessage = nil
         notice = store.isOnline ? String(localized: "저장했습니다. 사전에 정리합니다.")
                                 : String(localized: "저장했습니다. 연결되면 자동으로 정리합니다.")

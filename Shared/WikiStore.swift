@@ -138,8 +138,9 @@ final class WikiStore {
         await work {
             let gemini = try self.service()
             var done = 0
+            var skipped = Set<UUID>()   // 읽지 못한 대화 링크는 대기열에 남기고 건너뛴다
             // 정리하는 동안 새로 담긴 항목까지 처리한다
-            while let item = SharedStore.loadInbox().first {
+            while let item = SharedStore.loadInbox().first(where: { !skipped.contains($0.id) }) {
                 self.refreshInboxCount()
                 self.status = String(localized: "공유된 내용 정리 중… (\(done + 1)/\(done + self.pendingCount))")
                 do {
@@ -147,6 +148,10 @@ final class WikiStore {
                 } catch ShareContentError.noContent {
                     // 본문도 검색어도 없는 공유는 버리고 다음 항목 계속
                     self.errorMessage = ShareContentError.noContent.localizedDescription
+                } catch ShareContentError.unreadableLink {
+                    self.errorMessage = ShareContentError.unreadableLink.localizedDescription
+                    skipped.insert(item.id)
+                    continue
                 }
                 self.removePending(item.id)
                 done += 1
@@ -159,7 +164,17 @@ final class WikiStore {
     }
 
     private func integrate(_ item: InboxItem, gemini: any LLMClient) async throws {
-        let text = item.text.trimmed
+        var item = item
+        var text = item.text.trimmed
+        // AI 대화 공유 링크는 페이지를 열어 대화 내용을 읽는다
+        var isConversation = false
+        if let link = ConversationPage.link(text: text, url: item.url) {
+            status = String(localized: "공유된 대화를 읽는 중…")
+            guard let body = await ConversationPage.read(link) else { throw ShareContentError.unreadableLink }
+            text = body
+            item.url = link.absoluteString
+            isConversation = true
+        }
         var query = item.question ?? GoogleURL.query(from: item.url)
         // share.google 같은 짧은 링크는 따라가서 최종 google.com/search?q= 에서 검색어를 꺼낸다
         if query == nil, let s = item.url, let u = URL(string: s), u.host?.contains("google") == true,
@@ -169,7 +184,7 @@ final class WikiStore {
         guard !text.isEmpty || query != nil else { throw ShareContentError.noContent }
         let contentBlock = text.isEmpty
             ? "공유된 본문이 없다. 위 검색어 질문에 대해 정확히 알려진 사실만으로 content를 직접 작성하라."
-            : "공유된 내용:\n\(text.prefix(12000))"
+            : "\(isConversation ? "공유된 AI 대화다. 주고받은 질문과 답의 핵심을 모두 content에 반영하라." : "공유된 내용:")\n\(text.prefix(12000))"
         let prompt = """
         너는 사용자의 개인 MyWiki 편집자다. 아래는 사용자가 Google 검색·AI 답변·웹페이지에서 공유한 내용이다.
         할 일:
@@ -460,9 +475,14 @@ final class WikiStore {
 }
 
 enum ShareContentError: LocalizedError {
-    case noContent
+    case noContent, unreadableLink
     var errorDescription: String? {
-        String(localized: "공유된 항목에 본문도 검색어도 없어 정리하지 못했습니다. 답변 텍스트를 선택해 공유하거나 + 버튼으로 붙여넣으세요.")
+        switch self {
+        case .noContent:
+            String(localized: "공유된 항목에 본문도 검색어도 없어 정리하지 못했습니다. 답변 텍스트를 선택해 공유하거나 + 버튼으로 붙여넣으세요.")
+        case .unreadableLink:
+            String(localized: "대화 링크의 내용을 읽지 못해 대기 목록에 남겼습니다. 대화를 복사해 + 버튼으로 붙여넣거나 잠시 후 다시 시도하세요.")
+        }
     }
 }
 

@@ -6,10 +6,14 @@ enum WikipediaService {
     private static let host = "https://ko.wikipedia.org"
     private static let userAgent = "MyWiki/1.0 (iOS; personal knowledge app)"
 
+    static func plainTitle(_ title: String) -> String {
+        title.replacingOccurrences(of: #"\s*\([A-Za-z0-9 .,&'’\-]+\)"#, with: "", options: .regularExpression)
+    }
+
     /// 제목으로 요약을 찾고, 정확히 없으면 제목 검색 1순위로 다시 찾는다
     static func summary(for title: String) async -> WikipediaSummary? {
         // "아이작 뉴턴(Isaac Newton)"처럼 병기한 영문은 빼고 찾는다
-        let title = title.replacingOccurrences(of: #"\s*\([A-Za-z0-9 .,&'’\-]+\)"#, with: "", options: .regularExpression)
+        let title = plainTitle(title)
         if let s = await fetchSummary(title) { return s }
         guard let best = await searchTitle(title), best != title else { return nil }
         return await fetchSummary(best)

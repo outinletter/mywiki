@@ -84,7 +84,7 @@ struct LibraryView: View {
                 searching = false
             }
             .sensoryFeedback(.success, trigger: store.addedCount)
-            .fullScreenCover(item: $browser) { BrowserView(query: $0.query, photo: $0.photo) }
+            .fullScreenCover(item: $browser, onDismiss: { query = "" }) { BrowserView(query: $0.query, photo: $0.photo) }
             .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
@@ -474,44 +474,36 @@ struct CategoryView: View {
     }
 }
 
-/// 앱 아이콘과 같은 로고를 벡터로 그린다 (배경 없음 · 다크 모드 대응)
+/// 앱 아이콘과 같은 로고(돋보기 + 북마크)를 벡터로 그린다. 좌표는 docs/icon-search.swift와 같다
 struct LogoMark: View {
     var body: some View {
         Canvas { ctx, size in
-            // 원본 좌표계(약 640×680)를 뷰 크기에 맞춤
-            let s = min(size.width / 640, size.height / 680)
-            ctx.translateBy(x: (size.width - 640 * s) / 2, y: (size.height - 680 * s) / 2)
+            // 그림 영역 (155,150)–(876,876)을 뷰 크기에 맞춤
+            let s = min(size.width, size.height) / 730
+            ctx.translateBy(x: (size.width - 730 * s) / 2, y: (size.height - 730 * s) / 2)
             ctx.scaleBy(x: s, y: s)
-            ctx.translateBy(x: -190, y: -150)
+            ctx.translateBy(x: -150, y: -148)
 
-            func card(_ rect: CGRect, angle: Double, _ color: Color) {
-                var c = ctx
-                let center = CGPoint(x: rect.midX, y: rect.midY)
-                c.translateBy(x: center.x, y: center.y)
-                c.rotate(by: .degrees(angle))
-                c.translateBy(x: -center.x, y: -center.y)
-                if rect.minY > 200 {   // 앞 카드는 뒤 카드에 그림자를 드리워 경계를 또렷하게
-                    c.addFilter(.shadow(color: Color(red: 0.11, green: 0.08, blue: 0.25).opacity(0.35), radius: 14 * s, y: -12 * s))
-                }
-                c.fill(RoundedRectangle(cornerRadius: 70).path(in: rect), with: .color(color))
+            let lavender = Color(red: 0.70, green: 0.61, blue: 1.0)
+            var handle = Path()
+            handle.move(to: CGPoint(x: 660, y: 660))
+            handle.addLine(to: CGPoint(x: 820, y: 820))
+            ctx.stroke(handle, with: .color(lavender), style: StrokeStyle(lineWidth: 112, lineCap: .round))
+
+            let lens = Path(ellipseIn: CGRect(x: 190, y: 190, width: 540, height: 540))
+            ctx.fill(lens, with: .color(Color(red: 0.74, green: 0.93, blue: 0.85)))
+            ctx.stroke(lens, with: .color(lavender), lineWidth: 70)
+
+            for (y, w) in [(410.0, 170.0), (480, 250), (550, 200)] {
+                ctx.fill(Capsule().path(in: CGRect(x: 300, y: y, width: w, height: 34)),
+                         with: .color(Color(red: 0.10, green: 0.42, blue: 0.31)))
             }
-            card(CGRect(x: 250, y: 200, width: 520, height: 380), angle: -10, Color(red: 0.70, green: 0.61, blue: 1.0))
-            card(CGRect(x: 250, y: 280, width: 520, height: 380), angle: -4, Color(red: 1.0, green: 0.74, blue: 0.52))
-            card(CGRect(x: 250, y: 370, width: 520, height: 420), angle: 0, Color(red: 0.74, green: 0.93, blue: 0.85))
 
             var bookmark = Path()
-            bookmark.move(to: CGPoint(x: 640, y: 370))
-            bookmark.addLines([CGPoint(x: 720, y: 370), CGPoint(x: 720, y: 560),
-                               CGPoint(x: 680, y: 525), CGPoint(x: 640, y: 560)])
+            bookmark.addLines([CGPoint(x: 540, y: 150), CGPoint(x: 660, y: 150), CGPoint(x: 660, y: 470),
+                               CGPoint(x: 600, y: 420), CGPoint(x: 540, y: 470)])
             bookmark.closeSubpath()
-            ctx.fill(bookmark, with: .color(Color(red: 0.10, green: 0.45, blue: 0.91)))
-
-            ctx.fill(Capsule().path(in: CGRect(x: 320, y: 470, width: 260, height: 40)),
-                     with: .color(Color(red: 0.10, green: 0.42, blue: 0.31)))
-            for (y, w) in [(550.0, 380.0), (610, 320), (670, 350)] {
-                ctx.fill(Capsule().path(in: CGRect(x: 320, y: y, width: w, height: 28)),
-                         with: .color(Color(red: 0.49, green: 0.77, blue: 0.66)))
-            }
+            ctx.fill(bookmark, with: .color(Color(red: 1.0, green: 0.62, blue: 0.35)))
         }
     }
 }

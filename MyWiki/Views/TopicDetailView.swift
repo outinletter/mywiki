@@ -6,6 +6,9 @@ struct TopicDetailView: View {
     @State private var editing: WikiTopic?
     @State private var confirmDelete = false
     @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var browser: BrowserRequest?
+    @State private var queued = 0
 
     var body: some View {
         if let topic = store.topic(topicID) {
@@ -22,6 +25,23 @@ struct TopicDetailView: View {
                     .padding(.vertical, 6)
                 }
                 .listRowBackground(CategoryStyle.color(topic.category).opacity(0.18))
+
+                Section {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("\(topic.title) 관련 검색…", text: $query)
+                            .submitLabel(.search)
+                            .onSubmit { search(topic) }
+                        Button("검색") { search(topic) }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(query.trimmed.isEmpty)
+                    }
+                    .frame(minHeight: 44)
+                } header: {
+                    Text("관련 검색")
+                } footer: {
+                    if !store.isOnline { Text("오프라인입니다. 검색하면 질문을 저장해 두고 연결되면 정리합니다.") }
+                }
 
                 WikipediaSection(topic: topic)
 
@@ -52,6 +72,9 @@ struct TopicDetailView: View {
                 }
             }
             .themedBackground()
+            .keyboardDismissButton()
+            .fullScreenCover(item: $browser) { BrowserView(query: $0.query) }
+            .sensoryFeedback(.success, trigger: queued)
             .navigationTitle(topic.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -69,6 +92,22 @@ struct TopicDetailView: View {
             } message: {
                 Text("질문 기록 \(topic.entries.count)건이 함께 지워지며 되돌릴 수 없습니다.")
             }
+        }
+    }
+}
+
+extension TopicDetailView {
+    /// 항목 제목을 붙여 검색한다. 오프라인이면 질문으로 저장. 검색창은 비운다.
+    private func search(_ topic: WikiTopic) {
+        let q = query.trimmed
+        guard !q.isEmpty else { return }
+        query = ""
+        let full = "\(WikipediaService.plainTitle(topic.title)) \(q)"
+        if store.isOnline {
+            browser = BrowserRequest(query: full)
+        } else {
+            queued += 1
+            Task { await store.addQuestions(full) }
         }
     }
 }
