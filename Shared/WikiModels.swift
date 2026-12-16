@@ -58,6 +58,8 @@ struct InboxItem: Codable, Hashable, Identifiable {
     var text: String
     var url: String?
     var note: String?
+    /// 직접 입력해 저장한 질문 (온라인일 때 검색·정리)
+    var question: String?
     var created = Date()
 }
 

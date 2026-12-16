@@ -18,6 +18,7 @@ struct RecentView: View {
                             NavigationLink(value: topic.id) { TopicCard(topic: topic) }
                                 .buttonStyle(PressableCardStyle())
                                 .contextMenu {
+                                    CopyButton(text: topic.copyText)
                                     Button(role: .destructive) { pendingDelete = topic } label: {
                                         Label("삭제", systemImage: "trash")
                                     }
@@ -82,6 +83,7 @@ struct SearchView: View {
                 } else {
                     ForEach(results) { topic in
                         NavigationLink(value: topic.id) { TopicRow(topic: topic, showsPath: true) }
+                            .contextMenu { CopyButton(text: topic.copyText) }
                     }
                 }
             }

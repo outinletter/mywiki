@@ -7,10 +7,33 @@ struct AddView: View {
     @State private var text = ""
     @State private var url = ""
     @State private var note = ""
+    @State private var mode = Mode.question
+    @State private var questions = ""
+
+    private enum Mode { case question, paste }
 
     var body: some View {
         NavigationStack {
             Form {
+                Picker("추가 방법", selection: $mode) {
+                    Text("질문 목록").tag(Mode.question)
+                    Text("붙여넣기").tag(Mode.paste)
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+
+                if mode == .question {
+                    Section {
+                        TextEditor(text: $questions).frame(minHeight: 180)
+                            .accessibilityLabel("질문 목록")
+                    } header: {
+                        Text("질문 (한 줄에 하나)")
+                    } footer: {
+                        Text(store.isOnline ? "저장하면 바로 검색해 사전에 정리합니다."
+                             : "오프라인입니다. 저장해 두면 연결될 때 검색해 정리합니다.")
+                    }
+                } else {
                 Section {
                     TextEditor(text: $text).frame(minHeight: 180)
                     Button {
@@ -26,19 +49,23 @@ struct AddView: View {
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     TextField("메모 (예: 궁금했던 점)", text: $note)
                 }
+                }
             }
-            .navigationTitle("붙여넣어 추가")
+            .navigationTitle("추가")
             .navigationBarTitleDisplayMode(.inline)
             .keyboardDismissButton()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("추가") {
-                        let (t, u, n) = (text, url, note)
+                        let (m, q, t, u, n) = (mode, questions, text, url, note)
                         dismiss()
-                        Task { await store.addManually(text: t, url: u, note: n) }
+                        Task {
+                            if m == .question { await store.addQuestions(q) }
+                            else { await store.addManually(text: t, url: u, note: n) }
+                        }
                     }
-                    .disabled(text.trimmed.isEmpty)
+                    .disabled((mode == .question ? questions : text).trimmed.isEmpty)
                 }
             }
         }

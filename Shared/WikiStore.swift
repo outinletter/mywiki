@@ -5,11 +5,15 @@ import Network
 struct SubcategoryNode: Identifiable { var id: String { name }; let name: String; let topics: [WikiTopic] }
 struct CategoryNode: Identifiable { var id: String { name }; let name: String; let subs: [SubcategoryNode] }
 
-/// 지식사전 상태와 정리 작업 (공유 대기열 처리 · 병합 · 피드백 반영 · 전체 재정리)
+/// MyWiki 상태와 정리 작업 (공유 대기열 처리 · 병합 · 피드백 반영 · 전체 재정리)
 @MainActor @Observable
 final class WikiStore {
     var topics: [WikiTopic] = []
-    var pendingCount = 0
+    /// 아직 정리하지 못한 대기열 (오프라인 질문 포함)
+    var pending: [InboxItem] = []
+    var pendingCount: Int { pending.count }
+    /// 사용자가 앱에서 담을 때마다 증가 — 홈 화면이 검색어·분류 필터를 풀어 새 항목이 보이게 한다
+    var addedCount = 0
     var isWorking = false
     var status = ""
     var errorMessage: String?
@@ -63,7 +67,12 @@ final class WikiStore {
         }
     }
 
-    func refreshInboxCount() { pendingCount = SharedStore.loadInbox().count }
+    func refreshInboxCount() { pending = SharedStore.loadInbox() }
+
+    func removePending(_ id: UUID) {
+        SharedStore.removeFromInbox(id: id)
+        refreshInboxCount()
+    }
 
     /// 공유 확장이 사전을 바꿨을 수 있으니 파일에서 다시 읽는다
     func reload() {
@@ -101,6 +110,17 @@ final class WikiStore {
     func addManually(text: String, url: String?, note: String?) async {
         SharedStore.appendToInbox(InboxItem(text: text, url: url?.isEmpty == true ? nil : url, note: note?.isEmpty == true ? nil : note))
         refreshInboxCount()
+        addedCount += 1
+        await processInbox()
+    }
+
+    /// 질문을 대기열에 저장한다 (한 줄에 하나). 온라인이면 바로, 오프라인이면 연결될 때 검색·정리한다.
+    func addQuestions(_ text: String) async {
+        let questions = text.split(whereSeparator: \.isNewline).map { String($0).trimmed }.filter { !$0.isEmpty }
+        guard !questions.isEmpty else { return }
+        for q in questions { SharedStore.appendToInbox(InboxItem(text: "", question: q)) }
+        refreshInboxCount()
+        addedCount += 1
         await processInbox()
     }
 
@@ -108,26 +128,28 @@ final class WikiStore {
     /// - autoTidy: 끝난 뒤 중복 병합·분류 통일을 자동으로 할지 (공유 화면에서는 빠르게 닫히도록 false)
     func processInbox(autoTidy: Bool = true) async {
         guard !isWorking else { return }
-        let items = SharedStore.loadInbox()
-        guard isOnline else { pendingCount = items.count; return }   // 오프라인: 연결되면 자동 처리
-        pendingCount = items.count
-        if items.isEmpty {
+        refreshInboxCount()
+        guard isOnline else { return }   // 오프라인: 연결되면 자동 처리
+        if pending.isEmpty {
             if autoTidy { await tidyIfNeeded() }
             return
         }
         defer { if autoTidy { Task { await self.tidyIfNeeded() } } }
         await work {
             let gemini = try self.service()
-            for (i, item) in items.enumerated() {
-                self.status = String(localized: "공유된 내용 정리 중… (\(i + 1)/\(items.count))")
+            var done = 0
+            // 정리하는 동안 새로 담긴 항목까지 처리한다
+            while let item = SharedStore.loadInbox().first {
+                self.refreshInboxCount()
+                self.status = String(localized: "공유된 내용 정리 중… (\(done + 1)/\(done + self.pendingCount))")
                 do {
                     try await self.integrate(item, gemini: gemini)
                 } catch ShareContentError.noContent {
                     // 본문도 검색어도 없는 공유는 버리고 다음 항목 계속
                     self.errorMessage = ShareContentError.noContent.localizedDescription
                 }
-                SharedStore.removeFromInbox(id: item.id)
-                self.pendingCount -= 1
+                self.removePending(item.id)
+                done += 1
             }
         }
     }
@@ -138,7 +160,7 @@ final class WikiStore {
 
     private func integrate(_ item: InboxItem, gemini: any LLMClient) async throws {
         let text = item.text.trimmed
-        var query = GoogleURL.query(from: item.url)
+        var query = item.question ?? GoogleURL.query(from: item.url)
         // share.google 같은 짧은 링크는 따라가서 최종 google.com/search?q= 에서 검색어를 꺼낸다
         if query == nil, let s = item.url, let u = URL(string: s), u.host?.contains("google") == true,
            let final = try? await URLSession.shared.data(from: u).1.url {
@@ -149,7 +171,7 @@ final class WikiStore {
             ? "공유된 본문이 없다. 위 검색어 질문에 대해 정확히 알려진 사실만으로 content를 직접 작성하라."
             : "공유된 내용:\n\(text.prefix(12000))"
         let prompt = """
-        너는 사용자의 개인 지식사전 편집자다. 아래는 사용자가 Google 검색·AI 답변·웹페이지에서 공유한 내용이다.
+        너는 사용자의 개인 MyWiki 편집자다. 아래는 사용자가 Google 검색·AI 답변·웹페이지에서 공유한 내용이다.
         할 일:
         1) content: 화면에 섞여 들어온 잔여 문구(예: "AI 개요", "블로그 +3", "더보기", 메뉴, 광고, "무엇이든 물어보세요", 출처 배지)를 지우고 사실 정보만 한국어 위키 문체로 정리하라. 마크다운 기호(#, **)는 쓰지 말고 짧은 문단과 "• " 목록만 사용하라.
         2) question: 사용자가 궁금했던 것을 한 문장 질문으로 쓰라. 검색어가 있으면 그대로 사용하라.
@@ -168,6 +190,13 @@ final class WikiStore {
         var sources: [SourceLink] = []
         if let url = item.url {
             sources.append(SourceLink(title: query.map { String(localized: "Google 검색: \($0)") } ?? (URL(string: url)?.host ?? url), url: url))
+        }
+        if item.url == nil, let q = item.question {
+            var c = URLComponents(string: "https://www.google.com/search")
+            c?.queryItems = [URLQueryItem(name: "q", value: q), URLQueryItem(name: "udm", value: "50")]
+            if let url = c?.url?.absoluteString {
+                sources.append(SourceLink(title: String(localized: "Google 검색: \(q)"), url: url))
+            }
         }
         let entry = WikiEntry(question: r.question, content: r.content, sources: sources)
 
@@ -205,7 +234,7 @@ final class WikiStore {
             self.status = String(localized: "피드백을 반영해 다시 정리 중…")
             let t = self.topics[idx]
             let prompt = """
-            지식사전 항목을 사용자의 피드백에 맞게 고쳐라.
+            MyWiki 항목을 사용자의 피드백에 맞게 고쳐라.
             - overview: 기록 전체를 근거로 다시 쓴 한국어 위키 개요. 마크다운 기호 없이 짧은 문단과 "• " 목록만.
             - 피드백이 분류나 제목 변경을 요구하면 category/subcategory/title을 바꾸고, 아니면 그대로 두라.
             - 기록에 없는 사실을 지어내지 마라. 피드백이 '틀렸다'고 지적한 내용은 고치거나 지워라.
@@ -245,7 +274,7 @@ final class WikiStore {
             self.status = String(localized: "사전 전체를 다시 정리하는 중…")
             let gemini = try self.service()
             let prompt = """
-            다음은 개인 지식사전의 항목 목록이다. 정리 계획을 세워라.
+            다음은 개인 MyWiki의 항목 목록이다. 정리 계획을 세워라.
             - merges: 같은 대상·개념을 다루는 중복 항목 묶음. keepId에 남길 항목, mergeIds에 합쳐서 없앨 항목들.
             - updates: 분류명이 제각각인 것(예: "동물"과 "동물류")을 하나로 통일하거나, 잘못 분류된 항목을 옮기거나, 제목을 더 나은 표제어로 바꿀 항목만.
             - 바꿀 것이 없으면 빈 배열. 확실한 경우만 제안하라.
@@ -353,7 +382,7 @@ final class WikiStore {
 
     private func rewriteOverview(_ t: WikiTopic, gemini: any LLMClient, extra: String?) async throws -> String {
         let prompt = """
-        지식사전 항목 "\(t.title)"의 개요를 아래 기록 전체를 근거로 다시 써라.
+        MyWiki 항목 "\(t.title)"의 개요를 아래 기록 전체를 근거로 다시 써라.
         - 중복을 없애고 새 정보를 통합한 한국어 위키 문체. 마크다운 기호 없이 짧은 문단과 "• " 목록만.
         - 기록에 없는 사실을 지어내지 마라.
         - 사용자 피드백을 반드시 지켜라: \(t.feedback.map(\.text).joined(separator: " / ").ifEmpty("없음"))
@@ -383,8 +412,10 @@ final class WikiStore {
 
     private func save() { SharedStore.saveTopics(topics) }
 
+    /// 모든 정리 프롬프트에 붙는 표기 규칙 + 사용자 지침
     private var styleGuideBlock: String {
-        styleGuide.trimmed.isEmpty ? "" : "사용자의 정리 스타일 지침(항상 따를 것): \(styleGuide.trimmed)"
+        let names = "표기 규칙: 한국어로 쓸 때 고유명사(인명·지명·기관·기업·제품·작품명 등)는 처음 나올 때 괄호로 영문을 병기하라. 예: 아이작 뉴턴(Isaac Newton), 엔비디아(NVIDIA). title이 고유명사면 title에도 병기하라. category·subcategory와 일반명사에는 붙이지 말고, 영문 표기가 확실하지 않으면 생략하라."
+        return styleGuide.trimmed.isEmpty ? names : "\(names)\n사용자의 정리 스타일 지침(항상 따를 것): \(styleGuide.trimmed)"
     }
 
     private func indexJSON() -> String {

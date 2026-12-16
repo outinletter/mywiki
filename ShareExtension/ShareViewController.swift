@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// 공유 시트에서 "지식사전"을 누르면 바로 대기열에 넣고 그 자리에서 분류·정리한다.
+/// 공유 시트에서 "MyWiki"을 누르면 바로 대기열에 넣고 그 자리에서 분류·정리한다.
 /// 실패하면 대기열에 남아 앱을 열 때 다시 시도된다.
 final class ShareViewController: UIViewController {
     override func viewDidLoad() {
@@ -89,18 +89,18 @@ struct ClassifyingView: View {
                 Spacer()
                 if !done {
                     ProgressView().controlSize(.large)
-                    Text(store.status.isEmpty ? "지식사전으로 분류하는 중…" : store.status)
+                    Text(store.status.isEmpty ? "MyWiki로 분류하는 중…" : store.status)
                         .font(.headline).multilineTextAlignment(.center)
                 } else if let error = store.errorMessage {
                     Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 48)).foregroundStyle(.orange)
                     Text(error).multilineTextAlignment(.center)
                     if store.pendingCount > 0 {
-                        Text("저장해 두었으니 지식사전 앱을 열면 다시 정리합니다.")
+                        Text("저장해 두었으니 MyWiki 앱을 열면 다시 정리합니다.")
                             .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     }
                 } else {
                     Image(systemName: "checkmark.circle.fill").font(.system(size: 56)).foregroundStyle(.green)
-                    Text("지식사전에 담았습니다").font(.title3.bold())
+                    Text("MyWiki에 담았습니다").font(.title3.bold())
                     if let result = store.lastResult {
                         Text(result).font(.body).multilineTextAlignment(.center).foregroundStyle(.secondary)
                     }
@@ -109,7 +109,7 @@ struct ClassifyingView: View {
             }
             .padding(24)
             .frame(maxWidth: .infinity)
-            .navigationTitle("지식사전")
+            .navigationTitle("MyWiki")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -150,7 +150,7 @@ struct PasteView: View {
                     }
                     Section("내용") { TextEditor(text: $text).frame(minHeight: 200) }
                 }
-                .navigationTitle("지식사전에 담기")
+                .navigationTitle("MyWiki에 담기")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("취소", action: onCancel) }

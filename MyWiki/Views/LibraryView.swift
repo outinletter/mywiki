@@ -35,9 +35,11 @@ struct LibraryView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     header
                     searchField
+                    if !query.trimmed.isEmpty { saveQuestionButton }
                     WorkStatusBanner()
+                    if !store.pending.isEmpty { pendingList }
 
-                    if store.topics.isEmpty && !store.isWorking {
+                    if store.topics.isEmpty && store.pending.isEmpty && !store.isWorking {
                         emptyState
                     } else {
                         categoryChips
@@ -57,6 +59,7 @@ struct LibraryView: View {
                             ForEach(filtered) { topic in
                                 NavigationLink(value: topic.id) { TopicCard(topic: topic) }
                                     .buttonStyle(PressableCardStyle())
+                                    .contextMenu { CopyButton(text: topic.copyText) }
                             }
                         }
                     }
@@ -74,6 +77,13 @@ struct LibraryView: View {
             .navigationDestination(for: UUID.self) { TopicDetailView(topicID: $0) }
             .navigationDestination(for: CategoryRoute.self) { CategoryView(name: $0.name) }
             .sheet(isPresented: $showAdd) { AddView() }
+            .onChange(of: store.addedCount) {
+                // 담은 뒤 돌아왔을 때 남아 있는 검색어·분류 때문에 목록이 비어 보이지 않게
+                query = ""
+                selectedCategory = nil
+                searching = false
+            }
+            .sensoryFeedback(.success, trigger: store.addedCount)
             .fullScreenCover(item: $browser) { BrowserView(query: $0.query, photo: $0.photo) }
             .photosPicker(isPresented: $showPhotos, selection: $photoItem, matching: .images)
             .onChange(of: photoItem) { _, item in
@@ -109,7 +119,7 @@ struct LibraryView: View {
                 .frame(width: 60, height: 60)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("지식사전").font(.largeTitle.bold())
+                Text("MyWiki").font(.largeTitle.bold())
                 Text("지식을 정리하고, 언제든 찾아보세요")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
@@ -140,6 +150,7 @@ struct LibraryView: View {
             TextField("지식 검색하기…", text: $query)
                 .focused($searching)
                 .submitLabel(.search)
+                .onSubmit { if !store.isOnline { saveQuestion() } }
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
                     .frame(width: 32, height: 44).contentShape(.rect) }
@@ -156,7 +167,11 @@ struct LibraryView: View {
                 Image(systemName: "camera").font(.title3).frame(width: 44, height: 44).contentShape(.rect)
             }
             .accessibilityLabel("사진으로 검색")
-            Button { searching = false; browser = BrowserRequest(query: query) } label: {
+            Button {
+                searching = false
+                // 오프라인이면 질문을 저장해 두고 연결되면 검색한다
+                if store.isOnline || query.trimmed.isEmpty { browser = BrowserRequest(query: query) } else { saveQuestion() }
+            } label: {
                 Text("Google")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
@@ -173,6 +188,49 @@ struct LibraryView: View {
         .frame(minHeight: 50)
         .background(Theme.surface, in: .capsule)
         .shadow(color: .black.opacity(0.05), radius: 8, y: 2)
+    }
+
+    // MARK: 질문 저장 · 대기 목록
+
+    private var saveQuestionButton: some View {
+        Button(action: saveQuestion) {
+            Label(store.isOnline ? "이 질문을 위키에 저장" : "질문 저장 (연결되면 검색)", systemImage: "tray.and.arrow.down")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(Theme.surface, in: .capsule)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(PressableCardStyle())
+    }
+
+    private func saveQuestion() {
+        let q = query.trimmed
+        guard !q.isEmpty else { return }
+        query = ""
+        Task { await store.addQuestions(q) }
+    }
+
+    private var pendingList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("대기 중 \(store.pendingCount)개").font(.headline)
+            ForEach(store.pending) { item in
+                HStack(spacing: 10) {
+                    Image(systemName: item.question == nil ? "doc.text" : "questionmark.circle")
+                        .foregroundStyle(.secondary)
+                    Text(item.question ?? (item.text.isEmpty ? item.url ?? "" : item.text))
+                        .font(.subheadline).lineLimit(2)
+                    Spacer(minLength: 0)
+                    Button { store.removePending(item.id) } label: {
+                        Image(systemName: "trash").frame(width: 44, height: 44).contentShape(.rect)
+                    }
+                    .disabled(store.isWorking)
+                    .accessibilityLabel("대기 항목 삭제")
+                }
+                .padding(.leading, 14)
+                .background(Theme.surface, in: .rect(cornerRadius: 14))
+                .contextMenu { CopyButton(text: item.question ?? (item.text.isEmpty ? item.url ?? "" : item.text)) }
+            }
+        }
     }
 
     // MARK: 분류 칩
@@ -243,14 +301,14 @@ struct LibraryView: View {
         }
         .padding(.trailing, 20).padding(.bottom, 16)
         .keyboardShortcut("n", modifiers: .command)
-        .accessibilityLabel("붙여넣어 추가")
+        .accessibilityLabel("질문·내용 추가")
     }
 
     private var emptyState: some View {
         ContentUnavailableView {
-            Label("아직 지식사전이 비어 있습니다", systemImage: "books.vertical")
+            Label("아직 MyWiki가 비어 있습니다", systemImage: "books.vertical")
         } description: {
-            Text("Google 앱이나 Safari에서 공유 → 지식사전을 누르면 자동으로 분류되어 여기에 쌓입니다.")
+            Text("Google 앱이나 Safari에서 공유 → MyWiki를 누르면 자동으로 분류되어 여기에 쌓입니다.")
         } actions: {
             Button("직접 붙여넣어 추가") { showAdd = true }
                 .buttonStyle(.borderedProminent)
@@ -397,6 +455,7 @@ struct CategoryView: View {
                 Section {
                     ForEach(sub.topics) { topic in
                         NavigationLink(value: topic.id) { TopicRow(topic: topic) }
+                            .contextMenu { CopyButton(text: topic.copyText) }
                     }
                 } header: {
                     Label(sub.name, systemImage: "folder")

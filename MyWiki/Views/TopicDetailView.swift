@@ -14,8 +14,8 @@ struct TopicDetailView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("\(topic.category) › \(topic.subcategory)")
                             .font(.subheadline).foregroundStyle(.secondary)
-                        Text(topic.title).font(.largeTitle.bold())
-                        BulletText(topic.overview).textSelection(.enabled)
+                        Text(topic.title).font(.largeTitle.bold()).textSelection(.enabled)
+                        SelectableText(topic.overview)
                         Text("기록 \(topic.entries.count)건 · \(topic.updated.formatted(date: .abbreviated, time: .shortened)) 갱신")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -28,9 +28,9 @@ struct TopicDetailView: View {
                 Section("질문 기록") {
                     ForEach(topic.entries.reversed()) { entry in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(entry.question).font(.headline)
+                            SelectableText(entry.question, style: .headline)
                             if !entry.content.isEmpty {
-                                Text(entry.content).font(.callout).textSelection(.enabled)
+                                SelectableText(entry.content, style: .callout)
                             }
                             ForEach(entry.sources) { source in
                                 if let url = URL(string: source.url) {
@@ -48,11 +48,6 @@ struct TopicDetailView: View {
                                 Label("기록 삭제", systemImage: "trash")
                             }
                         }
-                        .contextMenu {
-                            Button(role: .destructive) { store.deleteEntry(entry.id, from: topicID) } label: {
-                                Label("기록 삭제", systemImage: "trash")
-                            }
-                        }
                     }
                 }
             }
@@ -61,6 +56,7 @@ struct TopicDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 Menu {
+                    CopyButton(text: topic.copyText)
                     Button { editing = topic } label: { Label("제목·분류 편집", systemImage: "pencil") }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("항목 삭제", systemImage: "trash") }
                 } label: {
@@ -90,7 +86,7 @@ struct WikipediaSection: View {
                 if let data = wiki.thumbnailData, let image = UIImage(data: data) {
                     WrapImageText(text: wiki.extract, image: image)
                 } else {
-                    Text(wiki.extract).font(.callout).textSelection(.enabled)
+                    SelectableText(wiki.extract, style: .callout)
                 }
                 if let url = URL(string: wiki.url) {
                     Link(destination: url) { Label("위키백과에서 \"\(wiki.title)\" 전체 보기", systemImage: "safari") }
@@ -146,31 +142,46 @@ struct EditTopicView: View {
     }
 }
 
-/// "• "로 시작하는 줄은 글머리표 뒤 들여쓰기를 맞춰 줄바꿈 (내어쓰기)
-struct BulletText: View {
+/// 원하는 부분만 골라 복사할 수 있는 글. "• "로 시작하는 줄은 내어쓰기
+struct SelectableText: UIViewRepresentable {
     let text: String
-    init(_ text: String) { self.text = text }
+    var style: UIFont.TextStyle = .body
+    @Environment(\.dynamicTypeSize) private var typeSize
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                if line.hasPrefix("•") {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("•").foregroundStyle(.secondary)
-                        Text(line.dropFirst().trimmingCharacters(in: .whitespaces))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                } else {
-                    Text(line).frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
+    init(_ text: String, style: UIFont.TextStyle = .body) {
+        self.text = text
+        self.style = style
     }
 
-    private var lines: [String] {
-        text.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+    func makeUIView(context: Context) -> UITextView {
+        let tv = UITextView()
+        tv.isEditable = false
+        tv.isScrollEnabled = false
+        tv.backgroundColor = .clear
+        tv.textContainerInset = .zero
+        tv.textContainer.lineFragmentPadding = 0
+        return tv
+    }
+
+    func updateUIView(_ tv: UITextView, context: Context) {
+        let font = UIFont.preferredFont(forTextStyle: style)
+        let indent = ("• " as NSString).size(withAttributes: [.font: font]).width
+        let result = NSMutableAttributedString()
+        let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        for (i, line) in lines.enumerated() {
+            let p = NSMutableParagraphStyle()
+            p.paragraphSpacing = 6
+            if line.hasPrefix("•") { p.headIndent = indent }
+            result.append(NSAttributedString(string: line + (i < lines.count - 1 ? "\n" : ""),
+                attributes: [.font: font, .foregroundColor: UIColor.label, .paragraphStyle: p]))
+        }
+        tv.attributedText = result
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? 320
+        let fit = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        return CGSize(width: width, height: fit.height)
     }
 }
 

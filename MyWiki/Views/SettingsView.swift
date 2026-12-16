@@ -87,11 +87,11 @@ struct SettingsView: View {
                 Section("데이터") {
                     LabeledContent("항목 수", value: "\(store.topics.count)")
                     ShareLink(item: ExportFile(data: SharedStore.exportData(store.topics)),
-                              preview: SharePreview("지식사전.json")) {
-                        Label("지식사전 내보내기 (JSON)", systemImage: "square.and.arrow.up")
+                              preview: SharePreview("MyWiki.json")) {
+                        Label("MyWiki 내보내기 (JSON)", systemImage: "square.and.arrow.up")
                     }
                     Button(role: .destructive) { confirmDeleteAll = true } label: {
-                        Label("지식사전 전체 삭제", systemImage: "trash")
+                        Label("MyWiki 전체 삭제", systemImage: "trash")
                     }
                     .disabled(store.topics.isEmpty)
                 }
@@ -105,7 +105,7 @@ struct SettingsView: View {
                     ToolbarItem(placement: .confirmationAction) { Button("완료") { dismiss() } }
                 }
             }
-            .confirmationDialog("지식사전 전체를 삭제할까요?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
+            .confirmationDialog("MyWiki 전체를 삭제할까요?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
                 Button("전체 삭제", role: .destructive) { store.deleteAll() }
             } message: {
                 Text("항목 \(store.topics.count)개가 모두 지워지며 되돌릴 수 없습니다.")
@@ -166,6 +166,6 @@ struct ExportFile: Transferable {
     let data: Data
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .json) { $0.data }
-            .suggestedFileName("지식사전.json")
+            .suggestedFileName("MyWiki.json")
     }
 }

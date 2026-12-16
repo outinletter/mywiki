@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum AppTab: Hashable { case library, recent, search }
+enum AppTab: Hashable { case library, recent, news, search }
 
 extension EnvironmentValues {
     /// 어느 화면에서든 설정 시트를 여는 동작
@@ -9,7 +9,7 @@ extension EnvironmentValues {
     @Entry var selectTab: (AppTab) -> Void = { _ in }
 }
 
-/// 하단 탭(HIG): 사전 · 최근 · 검색 3개를 한 묶음으로 균형 있게 배치.
+/// 하단 탭(HIG): 사전 · 최근 · 시사 · 검색을 한 묶음으로 균형 있게 배치.
 /// 설정은 자주 쓰지 않는 기능이라 탭에서 빼고 내비게이션 바의 톱니 버튼 → 시트로 연다.
 /// iPad에서는 sidebarAdaptable로 사이드바가 된다.
 struct ContentView: View {
@@ -26,6 +26,9 @@ struct ContentView: View {
                 RecentView()
             }
             .badge(store.pendingCount)
+            Tab("시사", systemImage: "newspaper", value: AppTab.news) {
+                NewsView()
+            }
             Tab("검색", systemImage: "magnifyingglass", value: AppTab.search) {
                 SearchView()
             }
@@ -118,6 +121,19 @@ struct WorkStatusBanner: View {
             }
             .buttonStyle(.plain)
         }
+    }
+}
+
+extension WikiTopic {
+    /// 클립보드에 복사할 글
+    var copyText: String { "\(title)\n\(overview)" }
+}
+
+/// 목록에서 길게 눌러 복사
+struct CopyButton: View {
+    let text: String
+    var body: some View {
+        Button("복사", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
     }
 }
 
