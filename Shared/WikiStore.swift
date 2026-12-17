@@ -47,7 +47,7 @@ final class WikiStore {
         refreshInboxCount()
         // 정리 규칙이 바뀐 버전으로 처음 열면 기존 항목도 한 번 자동 정리
         if !Self.defaults.bool(forKey: "tidyRulesV2") {
-            Self.defaults.set(true, forKey: "needsTidy")
+            Self.defaults.set(Self.tidyThreshold, forKey: "newSinceTidy")
             Self.defaults.set(true, forKey: "tidyRulesV2")
         }
     }
@@ -299,7 +299,6 @@ final class WikiStore {
             topics[idx].overview = try await rewriteOverview(topics[idx], gemini: gemini, extra: nil)
             compactEntries(at: idx)
             topics[idx].updated = .now
-            Self.defaults.set(true, forKey: "needsTidy")   // 새 정보가 들어오면 전체 자동 정리
             lastResult = String(localized: "\(topics[idx].category) › \(topics[idx].subcategory) › \(topics[idx].title) (기존 항목에 추가)")
         } else {
             var newEntry = entry
@@ -309,7 +308,7 @@ final class WikiStore {
             status = String(localized: "위키백과 요약 찾는 중…")
             topic.wikipedia = await WikipediaService.summary(for: topic.title)
             topics.append(topic)
-            Self.defaults.set(true, forKey: "needsTidy")   // 새 항목이 생기면 다음에 전체 자동 정리
+            Self.defaults.set(Self.defaults.integer(forKey: "newSinceTidy") + 1, forKey: "newSinceTidy")   // 5개 쌓이면 자동 정리
             lastResult = String(localized: "\(r.category.trimmed) › \(r.subcategory.trimmed) › \(r.title.trimmed) (새 항목)")
         }
         save()
@@ -402,10 +401,13 @@ final class WikiStore {
     }
 
     /// 새 항목이 생긴 뒤 한 번만 전체 정리(중복 병합·분류 통일)를 자동 실행
+    /// 새 항목이 이만큼 쌓이면 자동 정리 (비용 절약)
+    static let tidyThreshold = 5
+
     func tidyIfNeeded() async {
-        guard Self.defaults.bool(forKey: "needsTidy"), !isWorking, errorMessage == nil else { return }
+        guard Self.defaults.integer(forKey: "newSinceTidy") >= Self.tidyThreshold, !isWorking, errorMessage == nil else { return }
         if topics.count >= 2 { await reorganize() }
-        if errorMessage == nil { Self.defaults.set(false, forKey: "needsTidy") }
+        if errorMessage == nil { Self.defaults.set(0, forKey: "newSinceTidy") }
     }
 
     /// 개요에 흡수된 기록은 질문·출처만 남기고 본문을 비운다
