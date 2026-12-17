@@ -519,8 +519,8 @@ struct LogoMark: View {
             ctx.fill(lens, with: .color(Color(red: 0.227, green: 0.290, blue: 0.549)))
             ctx.stroke(lens, with: .color(lavender), lineWidth: 70)
 
-            for (y, w) in [(410.0, 170.0), (480, 250), (550, 200)] {
-                ctx.fill(Capsule().path(in: CGRect(x: 300, y: y, width: w, height: 34)),
+            for (y, w) in [(385.0, 170.0), (458, 250), (531, 200)] {
+                ctx.fill(Capsule().path(in: CGRect(x: 335, y: y, width: w, height: 34)),
                          with: .color(.white))
             }
 

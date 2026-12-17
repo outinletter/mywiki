@@ -21,8 +21,8 @@ ctx.setFillColor(color(0x3a4a8c)); ctx.fillEllipse(in: lens)
 ctx.setStrokeColor(color(0xffffff)); ctx.setLineWidth(70); ctx.strokeEllipse(in: lens)
 // 글줄
 ctx.setFillColor(color(0xffffff))
-for (y, w) in [(410.0, 170.0), (480, 250), (550, 200)] {
-    ctx.addPath(CGPath(roundedRect: CGRect(x: 300, y: y, width: w, height: 34), cornerWidth: 17, cornerHeight: 17, transform: nil))
+for (y, w) in [(385.0, 170.0), (458, 250), (531, 200)] {
+    ctx.addPath(CGPath(roundedRect: CGRect(x: 335, y: y, width: w, height: 34), cornerWidth: 17, cornerHeight: 17, transform: nil))
     ctx.fillPath()
 }
 // 북마크 (렌즈 위에 얹음)
