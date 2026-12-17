@@ -118,7 +118,11 @@ final class WikiStore {
     func addQuestions(_ text: String) async {
         let questions = text.split(whereSeparator: \.isNewline).map { String($0).trimmed }.filter { !$0.isEmpty }
         guard !questions.isEmpty else { return }
-        for q in questions { SharedStore.appendToInbox(InboxItem(text: "", question: q)) }
+        for q in questions {
+            // 영상·대화 공유 링크를 질문 칸에 넣어도 링크로 정리한다
+            let isLink = YouTubeTranscript.videoID(in: q) != nil || ConversationPage.link(text: "", url: q) != nil
+            SharedStore.appendToInbox(isLink ? InboxItem(text: "", url: q) : InboxItem(text: "", question: q))
+        }
         refreshInboxCount()
         addedCount += 1
         await processInbox()
@@ -148,7 +152,7 @@ final class WikiStore {
                 } catch ShareContentError.noContent {
                     // 본문도 검색어도 없는 공유는 버리고 다음 항목 계속
                     self.errorMessage = ShareContentError.noContent.localizedDescription
-                } catch ShareContentError.unreadableLink {
+                } catch ShareContentError.unreadableLink, ShareContentError.noCaptions {
                     self.errorMessage = ShareContentError.unreadableLink.localizedDescription
                     skipped.insert(item.id)
                     continue
@@ -168,7 +172,22 @@ final class WikiStore {
         var text = item.text.trimmed
         // AI 대화 공유 링크는 페이지를 열어 대화 내용을 읽는다
         var isConversation = false
-        if let link = ConversationPage.link(text: text, url: item.url) {
+        var videoTitle: String?
+        // YouTube 영상은 자막을 받아 정리한다 (자막이 없으면 함께 넘어온 본문이 충분할 때만 그것으로)
+        if let id = YouTubeTranscript.videoID(in: item.url) ?? (text.count < 500 ? YouTubeTranscript.videoID(in: text) : nil) {
+            status = String(localized: "영상 자막을 받는 중…")
+            do {
+                let video = try await YouTubeTranscript.fetch(id: id)
+                videoTitle = video.title
+                text = "영상 제목: \(video.title)\n채널: \(video.channel)\n영상 설명: \(video.description)\n자막:\n\(video.text)"
+                item.url = YouTubeTranscript.watchURL(id)
+                isConversation = true
+            } catch YouTubeTranscript.Failure.noCaptions {
+                guard text.count > 200 else { throw ShareContentError.noCaptions }
+            } catch {
+                guard text.count > 200 else { throw ShareContentError.unreadableLink }
+            }
+        } else if let link = ConversationPage.link(text: text, url: item.url) {
             status = String(localized: "공유된 대화를 읽는 중…")
             guard let body = await ConversationPage.read(link) else { throw ShareContentError.unreadableLink }
             text = body
@@ -184,7 +203,7 @@ final class WikiStore {
         guard !text.isEmpty || query != nil else { throw ShareContentError.noContent }
         let contentBlock = text.isEmpty
             ? "공유된 본문이 없다. 위 검색어 질문에 대해 정확히 알려진 사실만으로 content를 직접 작성하라."
-            : "\(isConversation ? "공유된 AI 대화다. 주고받은 질문과 답의 핵심을 모두 content에 반영하라." : "공유된 내용:")\n\(text.prefix(12000))"
+            : "\(isConversation ? (videoTitle != nil ? "공유된 YouTube 영상의 제목·설명·자막이다(여러 구간을 이어 붙여 일부가 생략됐을 수 있다). 영상이 전하는 핵심 내용을 content에 요약하고, 자막의 오타나 말버릇은 바로잡아라." : "공유된 AI 대화다. 주고받은 질문과 답의 핵심을 모두 content에 반영하라.") : "공유된 내용:")\n\(text.prefix(12000))"
         let prompt = """
         너는 사용자의 개인 MyWiki 편집자다. 아래는 사용자가 Google 검색·AI 답변·웹페이지에서 공유한 내용이다.
         할 일:
@@ -204,7 +223,8 @@ final class WikiStore {
 
         var sources: [SourceLink] = []
         if let url = item.url {
-            sources.append(SourceLink(title: query.map { String(localized: "Google 검색: \($0)") } ?? (URL(string: url)?.host ?? url), url: url))
+            let fallback = videoTitle.map { "YouTube: \($0)" } ?? (URL(string: url)?.host ?? url)
+            sources.append(SourceLink(title: query.map { String(localized: "Google 검색: \($0)") } ?? fallback, url: url))
         }
         if item.url == nil, let q = item.question {
             var c = URLComponents(string: "https://www.google.com/search")
@@ -478,11 +498,13 @@ final class WikiStore {
 }
 
 enum ShareContentError: LocalizedError {
-    case noContent, unreadableLink
+    case noContent, unreadableLink, noCaptions
     var errorDescription: String? {
         switch self {
         case .noContent:
             String(localized: "공유된 항목에 본문도 검색어도 없어 정리하지 못했습니다. 답변 텍스트를 선택해 공유하거나 + 버튼으로 붙여넣으세요.")
+        case .noCaptions:
+            String(localized: "이 영상은 자막이 없거나 비공개라 읽지 못했습니다. 대기 목록에 남겼으니 영상 설명이나 내용을 복사해 + 버튼으로 붙여넣으세요.")
         case .unreadableLink:
             String(localized: "대화 링크의 내용을 읽지 못해 대기 목록에 남겼습니다. 대화를 복사해 + 버튼으로 붙여넣거나 잠시 후 다시 시도하세요.")
         }

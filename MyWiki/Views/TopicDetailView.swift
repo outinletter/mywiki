@@ -9,6 +9,7 @@ struct TopicDetailView: View {
     @State private var query = ""
     @State private var browser: BrowserRequest?
     @State private var queued = 0
+    @State private var showHistory = false
 
     var body: some View {
         if let topic = store.topic(topicID) {
@@ -45,7 +46,8 @@ struct TopicDetailView: View {
 
                 WikipediaSection(topic: topic)
 
-                Section("질문 기록") {
+                Section {
+                  DisclosureGroup(isExpanded: $showHistory) {
                     ForEach(topic.entries.reversed()) { entry in
                         VStack(alignment: .leading, spacing: 6) {
                             SelectableText(entry.question, style: .headline)
@@ -69,6 +71,11 @@ struct TopicDetailView: View {
                             }
                         }
                     }
+                  } label: {
+                    Label("질문 기록 \(topic.entries.count)건", systemImage: "text.bubble")
+                        .font(.headline)
+                        .frame(minHeight: 44)
+                  }
                 }
             }
             .themedBackground()
