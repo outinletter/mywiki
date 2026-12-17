@@ -13,12 +13,12 @@ let navy = CGGradient(colorsSpace: nil, colors: [color(0x2d3a6e), color(0x121733
 ctx.drawLinearGradient(navy, start: .zero, end: CGPoint(x: size, y: size), options: [])
 
 // 손잡이
-ctx.setStrokeColor(color(0xb39cff)); ctx.setLineCap(.round); ctx.setLineWidth(112)
+ctx.setStrokeColor(color(0xffffff)); ctx.setLineCap(.round); ctx.setLineWidth(112)
 ctx.move(to: CGPoint(x: 660, y: 660)); ctx.addLine(to: CGPoint(x: 820, y: 820)); ctx.strokePath()
 // 렌즈
 let lens = CGRect(x: 190, y: 190, width: 540, height: 540)
 ctx.setFillColor(color(0xbdeed9)); ctx.fillEllipse(in: lens)
-ctx.setStrokeColor(color(0xb39cff)); ctx.setLineWidth(70); ctx.strokeEllipse(in: lens)
+ctx.setStrokeColor(color(0xffffff)); ctx.setLineWidth(70); ctx.strokeEllipse(in: lens)
 // 글줄
 ctx.setFillColor(color(0x1a6b4f))
 for (y, w) in [(410.0, 170.0), (480, 250), (550, 200)] {

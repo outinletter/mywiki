@@ -508,7 +508,8 @@ struct LogoMark: View {
             ctx.scaleBy(x: s, y: s)
             ctx.translateBy(x: -150, y: -148)
 
-            let lavender = Color(red: 0.70, green: 0.61, blue: 1.0)
+            let lavender = Color.white   // 흰색 테두리 (밝은 배경에서 보이도록 옅은 그림자)
+            ctx.addFilter(.shadow(color: .black.opacity(0.22), radius: 10, y: 4))
             var handle = Path()
             handle.move(to: CGPoint(x: 660, y: 660))
             handle.addLine(to: CGPoint(x: 820, y: 820))
