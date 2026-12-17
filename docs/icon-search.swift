@@ -17,10 +17,10 @@ ctx.setStrokeColor(color(0xffffff)); ctx.setLineCap(.round); ctx.setLineWidth(11
 ctx.move(to: CGPoint(x: 660, y: 660)); ctx.addLine(to: CGPoint(x: 820, y: 820)); ctx.strokePath()
 // 렌즈
 let lens = CGRect(x: 190, y: 190, width: 540, height: 540)
-ctx.setFillColor(color(0xbdeed9)); ctx.fillEllipse(in: lens)
+ctx.setFillColor(color(0x3a4a8c)); ctx.fillEllipse(in: lens)
 ctx.setStrokeColor(color(0xffffff)); ctx.setLineWidth(70); ctx.strokeEllipse(in: lens)
 // 글줄
-ctx.setFillColor(color(0x1a6b4f))
+ctx.setFillColor(color(0xffffff))
 for (y, w) in [(410.0, 170.0), (480, 250), (550, 200)] {
     ctx.addPath(CGPath(roundedRect: CGRect(x: 300, y: y, width: w, height: 34), cornerWidth: 17, cornerHeight: 17, transform: nil))
     ctx.fillPath()

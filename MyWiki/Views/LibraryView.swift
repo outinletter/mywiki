@@ -516,12 +516,12 @@ struct LogoMark: View {
             ctx.stroke(handle, with: .color(lavender), style: StrokeStyle(lineWidth: 112, lineCap: .round))
 
             let lens = Path(ellipseIn: CGRect(x: 190, y: 190, width: 540, height: 540))
-            ctx.fill(lens, with: .color(Color(red: 0.74, green: 0.93, blue: 0.85)))
+            ctx.fill(lens, with: .color(Color(red: 0.227, green: 0.290, blue: 0.549)))
             ctx.stroke(lens, with: .color(lavender), lineWidth: 70)
 
             for (y, w) in [(410.0, 170.0), (480, 250), (550, 200)] {
                 ctx.fill(Capsule().path(in: CGRect(x: 300, y: y, width: w, height: 34)),
-                         with: .color(Color(red: 0.10, green: 0.42, blue: 0.31)))
+                         with: .color(.white))
             }
 
             var bookmark = Path()
