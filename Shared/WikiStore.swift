@@ -177,7 +177,7 @@ final class WikiStore {
         if let id = YouTubeTranscript.videoID(in: item.url) ?? (text.count < 500 ? YouTubeTranscript.videoID(in: text) : nil) {
             status = String(localized: "영상 자막을 받는 중…")
             do {
-                let video = try await YouTubeTranscript.fetch(id: id)
+                let video = try await YouTubeTranscript.fetch(id: id, maxChars: provider == .groq ? 4500 : 12000)
                 videoTitle = video.title
                 text = "영상 제목: \(video.title)\n채널: \(video.channel)\n영상 설명: \(video.description)\n자막:\n\(video.text)"
                 item.url = YouTubeTranscript.watchURL(id)
@@ -201,10 +201,11 @@ final class WikiStore {
             query = GoogleURL.query(from: final.absoluteString)
         }
         guard !text.isEmpty || query != nil else { throw ShareContentError.noContent }
+        func makePrompt(_ limit: Int) -> String {
         let contentBlock = text.isEmpty
             ? "공유된 본문이 없다. 위 검색어 질문에 대해 정확히 알려진 사실만으로 content를 직접 작성하라."
-            : "\(isConversation ? (videoTitle != nil ? "공유된 YouTube 영상의 제목·설명·자막이다(여러 구간을 이어 붙여 일부가 생략됐을 수 있다). 영상이 전하는 핵심 내용을 content에 요약하고, 자막의 오타나 말버릇은 바로잡아라." : "공유된 AI 대화다. 주고받은 질문과 답의 핵심을 모두 content에 반영하라.") : "공유된 내용:")\n\(text.prefix(12000))"
-        let prompt = """
+            : "\(isConversation ? (videoTitle != nil ? "공유된 YouTube 영상의 제목·설명·자막이다(여러 구간을 이어 붙여 일부가 생략됐을 수 있다). 영상이 전하는 핵심 내용을 content에 요약하고, 자막의 오타나 말버릇은 바로잡아라." : "공유된 AI 대화다. 주고받은 질문과 답의 핵심을 모두 content에 반영하라.") : "공유된 내용:")\n\(text.prefix(limit))"
+        return """
         너는 사용자의 개인 MyWiki 편집자다. 아래는 사용자가 Google 검색·AI 답변·웹페이지에서 공유한 내용이다.
         할 일:
         1) content: 화면에 섞여 들어온 잔여 문구(예: "AI 개요", "블로그 +3", "더보기", 메뉴, 광고, "무엇이든 물어보세요", 출처 배지)를 지우고 사실 정보만 한국어 위키 문체로 정리하라. 마크다운 기호(#, **)는 쓰지 말고 짧은 문단과 "• " 목록만 사용하라.
@@ -219,7 +220,19 @@ final class WikiStore {
         기존 항목: \(indexJSON())
         \(contentBlock)
         """
-        let r = try await gemini.generateJSON(prompt, schema: Self.classifySchema, as: ClassifyResult.self)
+        }
+        // 무료 한도가 작은 제공사(Groq는 분당 8,000토큰)는 본문을 짧게 시작하고, 너무 크다는 오류가 나면 절반씩 줄여 다시 시도한다
+        var limit = provider == .groq ? 4500 : 12000
+        var attempt = 0
+        let r: ClassifyResult
+        while true {
+            do {
+                r = try await gemini.generateJSON(makePrompt(limit), schema: Self.classifySchema, as: ClassifyResult.self)
+                break
+            } catch OpenAICompatibleError.http(_, 413, _) where attempt < 2 {
+                attempt += 1; limit /= 2
+            }
+        }
 
         var sources: [SourceLink] = []
         if let url = item.url {
