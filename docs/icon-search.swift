@@ -28,8 +28,8 @@ for (y, w) in [(410.0, 170.0), (480, 250), (550, 200)] {
 // 북마크 (렌즈 위에 얹음)
 ctx.setShadow(offset: CGSize(width: 0, height: -12), blur: 24, color: CGColor(srgbRed: 0.07, green: 0.05, blue: 0.2, alpha: 0.4))
 ctx.setFillColor(color(0xff9f5a))
-ctx.addLines(between: [CGPoint(x: 540, y: 150), CGPoint(x: 660, y: 150), CGPoint(x: 660, y: 470),
-                       CGPoint(x: 600, y: 420), CGPoint(x: 540, y: 470)])
+ctx.addLines(between: [CGPoint(x: 540, y: 150), CGPoint(x: 660, y: 150), CGPoint(x: 660, y: 370),
+                       CGPoint(x: 600, y: 325), CGPoint(x: 540, y: 370)])
 ctx.closePath(); ctx.fillPath()
 
 let png = NSBitmapImageRep(cgImage: ctx.makeImage()!).representation(using: .png, properties: [:])!

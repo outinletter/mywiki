@@ -525,8 +525,8 @@ struct LogoMark: View {
             }
 
             var bookmark = Path()
-            bookmark.addLines([CGPoint(x: 540, y: 150), CGPoint(x: 660, y: 150), CGPoint(x: 660, y: 470),
-                               CGPoint(x: 600, y: 420), CGPoint(x: 540, y: 470)])
+            bookmark.addLines([CGPoint(x: 540, y: 150), CGPoint(x: 660, y: 150), CGPoint(x: 660, y: 370),
+                               CGPoint(x: 600, y: 325), CGPoint(x: 540, y: 370)])
             bookmark.closeSubpath()
             ctx.fill(bookmark, with: .color(Color(red: 1.0, green: 0.62, blue: 0.35)))
         }
