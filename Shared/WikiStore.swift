@@ -234,7 +234,7 @@ final class WikiStore {
             if chunks.count > 1 { status = String(localized: "내용 정리 중… (\(n + 1)/\(chunks.count))") }
             func makePrompt(_ limit: Int) -> String {
                 """
-                너는 사용자의 개인 MyWiki 편집자다. 아래는 사용자가 Google 검색·AI 답변·대화·영상·웹페이지에서 공유한 내용이다.
+                아래는 사용자가 Google 검색·AI 답변·대화·영상·웹페이지에서 공유한 내용이다.
                 할 일:
                 1) 내용에 서로 다른 주제가 여러 개면 주제마다 items에 항목을 따로 만들어라. 하나의 주제만 있으면 항목은 하나다. 빠뜨리는 주제가 없게 하라.
                 2) 항목마다 content: 화면에 섞여 들어온 잔여 문구(예: "AI 개요", "블로그 +3", "더보기", 메뉴, 광고, "무엇이든 물어보세요", 출처 배지)를 지우고 사실 정보만 한국어 위키 문체로 정리하라. 마크다운 기호(#, **)는 쓰지 말고 짧은 문단과 "• " 목록만 사용하라.
@@ -242,11 +242,9 @@ final class WikiStore {
                 4) 항목마다 분류: category(대분류: 동물, 식물, 과학, 역사, 기술, 관광 등), subcategory(중분류), title(소분류 = 짧은 위키 표제어, 예: "단풍", "광합성").
                    - 기존 분류명과 의미가 같으면 반드시 기존 이름을 그대로 쓰라. 동의어 분류를 새로 만들지 마라.
                    - 기존 항목 중 같은 대상·개념의 항목이 있으면 existingTopicId에 그 id를, 없으면 빈 문자열을 넣어라.
-                \(styleGuideBlock)
                 검색어: \(query ?? "없음")
                 출처 주소: \(item.url ?? "없음")
                 사용자 메모: \(item.note ?? "없음")
-                기존 항목: \(indexJSON())
                 \(chunks.count > 1 ? "아래는 긴 글의 \(n + 1)/\(chunks.count) 부분이다. 이 부분에 있는 주제만 정리하라.\n" : "")\(intro)
                 \(chunk.prefix(limit))
                 """
@@ -257,7 +255,7 @@ final class WikiStore {
             let result: ClassifyResult
             while true {
                 do {
-                    result = try await gemini.generateJSON(makePrompt(limit), schema: Self.classifySchema, as: ClassifyResult.self)
+                    result = try await gemini.generateJSON(prefix: cachedPrefix, makePrompt(limit), schema: Self.classifySchema, as: ClassifyResult.self)
                     break
                 } catch OpenAICompatibleError.http(_, 413, _) where attempt < 2 {
                     attempt += 1; limit /= 2
@@ -366,15 +364,13 @@ final class WikiStore {
             self.status = String(localized: "사전 전체를 다시 정리하는 중…")
             let gemini = try self.service()
             let prompt = """
-            다음은 개인 MyWiki의 항목 목록이다. 정리 계획을 세워라.
+            위 기존 항목 목록을 정리하는 계획을 세워라.
             - merges: 같은 대상·개념을 다루는 중복 항목 묶음. keepId에 남길 항목, mergeIds에 합쳐서 없앨 항목들.
             - updates: 분류명이 제각각인 것(예: "동물"과 "동물류")을 하나로 통일하거나, 잘못 분류된 항목을 옮기거나, 제목을 더 나은 표제어로 바꿀 항목만.
             - 아래 분류 규칙에 어긋나는 subcategory도 updates에 넣어 고쳐라.
             - 바꿀 것이 없으면 빈 배열. 확실한 경우만 제안하라.
-            \(self.styleGuideBlock)
-            항목: \(self.indexJSON())
             """
-            let plan = try await gemini.generateJSON(prompt, schema: Self.reorganizeSchema, as: ReorganizeResult.self)
+            let plan = try await gemini.generateJSON(prefix: self.cachedPrefix, prompt, schema: Self.reorganizeSchema, as: ReorganizeResult.self)
 
             for u in plan.updates {
                 guard let i = self.topics.firstIndex(where: { self.sameID($0, u.id) }) else { continue }
@@ -397,6 +393,7 @@ final class WikiStore {
                 self.topics.removeAll { ids.contains($0.id) }
             }
             self.save()
+            Self.defaults.set(0, forKey: "newSinceTidy")   // 수동·자동 정리 모두 카운트를 되돌린다
         }
     }
 
@@ -519,6 +516,11 @@ final class WikiStore {
     /// 목록에는 짧은 id(앞 8자)만 보내 토큰을 아낀다
     private func sameID(_ topic: WikiTopic, _ short: String) -> Bool {
         short.count >= 8 && topic.id.uuidString.hasPrefix(short)
+    }
+
+    /// 항목 목록은 매번 거의 같아서 맨 앞에 두면 Claude 프롬프트 캐시로 입력 단가가 크게 줄어든다 (분류·정리가 같은 앞부분을 쓴다)
+    private var cachedPrefix: String {
+        "너는 사용자의 개인 MyWiki 편집자다.\n\(styleGuideBlock)\n기존 항목: \(indexJSON())"
     }
 
     private func indexJSON() -> String {

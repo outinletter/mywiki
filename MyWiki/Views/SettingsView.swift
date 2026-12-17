@@ -67,7 +67,7 @@ struct SettingsView: View {
                     case .groq: Text("키를 확인하면 사용 가능한 모델 중 가장 알맞은 것을 자동으로 고릅니다. (추천: gpt-oss-120b)")
                     case .gemini: Text("키를 확인하면 flash-lite 모델을 자동으로 고릅니다. 혼잡하면 다른 flash 모델로 전환합니다.")
                     case .openai: Text("키를 확인하면 사용 가능한 모델 중 가벼운(mini) 모델을 먼저 고릅니다.")
-                    case .claude: Text("기본은 Claude Opus 5.5입니다. 비용을 줄이려면 Sonnet이나 Haiku를 고르세요.")
+                    case .claude: Text("기본은 가장 저렴한 Haiku입니다. 정리 품질이 아쉬우면 Sonnet이나 Opus를 고르세요.")
                     }
                 }
 

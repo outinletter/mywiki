@@ -5,6 +5,14 @@ protocol LLMClient {
     func listModels() async throws -> [String]
     func generateText(_ prompt: String) async throws -> String
     func generateJSON<T: Decodable>(_ prompt: String, schema: [String: Any], as type: T.Type) async throws -> T
+    /// prefix는 요청마다 거의 같은 앞부분 (프롬프트 캐시를 지원하는 제공사가 따로 처리)
+    func generateJSON<T: Decodable>(prefix: String, _ prompt: String, schema: [String: Any], as type: T.Type) async throws -> T
+}
+
+extension LLMClient {
+    func generateJSON<T: Decodable>(prefix: String, _ prompt: String, schema: [String: Any], as type: T.Type) async throws -> T {
+        try await generateJSON(prefix + "\n\n" + prompt, schema: schema, as: type)
+    }
 }
 
 extension GeminiService: LLMClient {}
@@ -37,7 +45,7 @@ enum LLMProvider: String, CaseIterable, Identifiable {
         case .groq: ["gpt-oss-120b", "gpt-oss", "llama-3.3-70b", "qwen", "llama-4", "70b"]
         case .gemini: ["flash-lite", "flash"]
         case .openai: ["gpt-5-mini", "mini", "gpt-5", "gpt-4"]
-        case .claude: [ClaudeService.defaultModel, "opus", "sonnet"]
+        case .claude: [ClaudeService.defaultModel, "haiku", "sonnet", "opus"]
         }
         for key in order { if let m = list.first(where: { $0.contains(key) }) { return m } }
         return list.first

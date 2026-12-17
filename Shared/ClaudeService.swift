@@ -20,7 +20,7 @@ enum ClaudeError: LocalizedError {
 
 /// Anthropic Messages API (Swift 공식 SDK가 없어 HTTP로 직접 호출)
 struct ClaudeService: LLMClient {
-    static let defaultModel = "claude-opus-5-5"
+    static let defaultModel = "claude-haiku-5-5"   // 분류·정리에는 가장 저렴한 모델로 충분 (품질이 아쉬우면 설정에서 Sonnet·Opus)
     private static let base = "https://api.anthropic.com/v1"
 
     let apiKey: String
@@ -38,11 +38,15 @@ struct ClaudeService: LLMClient {
     }
 
     func generateText(_ prompt: String) async throws -> String {
-        try await call(prompt, schema: nil)
+        try await call(prompt, prefix: "", schema: nil)
     }
 
     func generateJSON<T: Decodable>(_ prompt: String, schema: [String: Any], as type: T.Type) async throws -> T {
-        let text = try await call(prompt, schema: Self.jsonSchema(schema))
+        try await generateJSON(prefix: "", prompt, schema: schema, as: type)
+    }
+
+    func generateJSON<T: Decodable>(prefix: String, _ prompt: String, schema: [String: Any], as type: T.Type) async throws -> T {
+        let text = try await call(prompt, prefix: prefix, schema: Self.jsonSchema(schema))
         guard let value = try? JSONDecoder().decode(type, from: Data(text.utf8)) else { throw ClaudeError.badResponse }
         return value
     }
@@ -59,11 +63,14 @@ struct ClaudeService: LLMClient {
         return result
     }
 
-    private func call(_ prompt: String, schema: [String: Any]?) async throws -> String {
+    private func call(_ prompt: String, prefix: String, schema: [String: Any]?) async throws -> String {
         var body: [String: Any] = [
             "model": model,
             "max_tokens": 16000,
-            "messages": [["role": "user", "content": prompt]]
+            "messages": [["role": "user", "content": prefix.isEmpty
+                ? [["type": "text", "text": prompt]]
+                // 앞부분을 캐시하면 같은 목록을 다시 보낼 때 입력 비용이 약 10분의 1
+                : [["type": "text", "text": prefix, "cache_control": ["type": "ephemeral"]], ["type": "text", "text": prompt]]]]
         ]
         var output: [String: Any] = [:]
         // 정리 작업은 낮은 effort로 충분 (구형 모델은 effort를 받지 않는다)

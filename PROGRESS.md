@@ -8,7 +8,7 @@
 - 질문 목록 저장(＋ → 질문 목록, 홈 검색창) → 오프라인이면 대기, 연결 시 LLM이 정리. 시사 탭(위키백과 피드, 3시간마다). 카드 안 관련 검색, AI 대화 공유 링크 읽기(`Shared/ConversationPage.swift`, 실제 링크 미검증), 부분 선택 복사·목록 길게 눌러 복사, 고유명사 영문 병기(새 정리분부터), 아이콘 돋보기+북마크.
 - YouTube 링크 → 자막으로 정리(`Shared/YouTubeTranscript.swift`, 비공식 Android InnerTube — 주소가 바뀌면 깨질 수 있음, 자막 없는 영상은 대기열에 남김), 질문 기록은 접이식. 설치함, 영상 공유 흐름은 기기 확인 전.
 - 긴 공유(대화·영상·글)는 토막(Groq 4,500자/그 외 12,000자, 최대 10)으로 나눠 주제별 여러 항목(대›중›소=category›subcategory›title)으로 정리, Groq 429는 retry-after만큼 기다려 재시도. 기기 확인 전.
-- 새 정보(새 항목·기존 항목에 합침)가 들어오면 자동으로 '전체 다시 정리' 실행(needsTidy), 목록 id는 앞 8자만 전송(토큰 절약). 규칙 변경 버전(tidyRulesV2) 첫 실행 때 기존 항목도 1회 자동 정리.
+- 새 항목이 5개 쌓이면(`newSinceTidy`, `tidyThreshold`) 자동으로 '전체 다시 정리' 실행(합침은 세지 않음, 정리하면 0으로). 비용 절감: Claude 기본 모델 Haiku 5.5, 항목 목록을 앞부분(cachedPrefix)에 두고 Claude 프롬프트 캐시 사용, 목록 id는 앞 8자만 전송(토큰 절약). 규칙 변경 버전(tidyRulesV2) 첫 실행 때 기존 항목도 1회 자동 정리.
 - 제공사 4종(Groq 기본·Gemini·ChatGPT·Claude) 추가·아이폰 설치. 최근 수정: 관광 소분류=도시, 홈 소분류 묶음, 상태 표시줄 겹침. **TestFlight는 1.0(3)까지(위 변경 미포함), 대부분 기기 확인 전.**
 
 ## 다음 할 일
@@ -22,7 +22,7 @@
 - google.com 자동 스크래핑 금지 — 공유 시트·앱 내 브라우저에서 사용자가 담는 방식. Google 앱 AI 모드 공유(`share.google/aimode/…`)는 본문을 못 읽어 링크의 `q=` 검색어로 Gemini가 답변 생성. 사진 검색은 비공식 `lens.google.com/v3/upload` POST(안 되면 여기부터 확인).
 - 기록(entries) 본문은 개요에 흡수되면 비움(질문·출처만 유지). 위키백과 요약은 CC BY-SA 출처 표기 유지.
 - 공유 확장에서 앱 열기는 응답자 체인 openURL 우회(비공식) — 심사 거절 위험, 실패 시 확장 안에서 처리.
-- 기본 제공사 Groq `openai/gpt-oss-120b`(무료 약 1,000회/일). Gemini 3.8 Flash 무료는 하루 약 20회라 부족, Gemini 검색 그라운딩은 사용 안 함. Claude는 HTTP 직접(`claude-opus-5-5`, effort low). 실제 키로 미검증. 이전 Gemini 모델 설정(standard UserDefaults)은 새 키(`model.gemini`)로 이전 안 됨.
+- 기본 제공사 Groq `openai/gpt-oss-120b`(무료 약 1,000회/일). Gemini 3.8 Flash 무료는 하루 약 20회라 부족, Gemini 검색 그라운딩은 사용 안 함. Claude는 HTTP 직접(기본 `claude-haiku-5-5`, effort low). 실제 키로 미검증. 이전 Gemini 모델 설정(standard UserDefaults)은 새 키(`model.gemini`)로 이전 안 됨.
 - TestFlight 다음 업로드 전 CURRENT_PROJECT_VERSION 4로. 2027-04부터 iOS 27 SDK 필수.
 
 ## 최근 변경
