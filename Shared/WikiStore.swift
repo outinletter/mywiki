@@ -45,6 +45,11 @@ final class WikiStore {
         apiKey = Keychain.get(p.keyAccount) ?? ""
         topics = SharedStore.loadTopics()
         refreshInboxCount()
+        // 정리 규칙이 바뀐 버전으로 처음 열면 기존 항목도 한 번 자동 정리
+        if !Self.defaults.bool(forKey: "tidyRulesV2") {
+            Self.defaults.set(true, forKey: "needsTidy")
+            Self.defaults.set(true, forKey: "tidyRulesV2")
+        }
     }
 
     // MARK: 조회
@@ -287,13 +292,14 @@ final class WikiStore {
     /// 분류된 항목 하나를 사전에 넣는다 (같은 항목이 있으면 합침)
     private func apply(_ r: ClassifiedItem, sources: [SourceLink], gemini: any LLMClient) async throws {
         let entry = WikiEntry(question: r.question, content: r.content, sources: sources)
-        if let idx = topics.firstIndex(where: { $0.id.uuidString == r.existingTopicId }) {
+        if let idx = topics.firstIndex(where: { sameID($0, r.existingTopicId) }) {
             status = String(localized: "\"\(topics[idx].title)\" 항목에 합치는 중…")
             topics[idx].entries.append(entry)
             // 피드백·스타일을 반영해 개요를 다시 쓰고, 개요에 흡수된 기록 본문은 비워 내용이 쌓이지 않게 한다
             topics[idx].overview = try await rewriteOverview(topics[idx], gemini: gemini, extra: nil)
             compactEntries(at: idx)
             topics[idx].updated = .now
+            Self.defaults.set(true, forKey: "needsTidy")   // 새 정보가 들어오면 전체 자동 정리
             lastResult = String(localized: "\(topics[idx].category) › \(topics[idx].subcategory) › \(topics[idx].title) (기존 항목에 추가)")
         } else {
             var newEntry = entry
@@ -372,14 +378,14 @@ final class WikiStore {
             let plan = try await gemini.generateJSON(prompt, schema: Self.reorganizeSchema, as: ReorganizeResult.self)
 
             for u in plan.updates {
-                guard let i = self.topics.firstIndex(where: { $0.id.uuidString == u.id }) else { continue }
+                guard let i = self.topics.firstIndex(where: { self.sameID($0, u.id) }) else { continue }
                 self.topics[i].category = u.category.trimmed
                 self.topics[i].subcategory = u.subcategory.trimmed
                 self.topics[i].title = u.title.trimmed
             }
             for m in plan.merges {
-                guard let keep = self.topics.firstIndex(where: { $0.id.uuidString == m.keepId }) else { continue }
-                let others = self.topics.filter { m.mergeIds.contains($0.id.uuidString) && $0.id.uuidString != m.keepId }
+                guard let keep = self.topics.firstIndex(where: { self.sameID($0, m.keepId) }) else { continue }
+                let others = self.topics.filter { t in m.mergeIds.contains(where: { self.sameID(t, $0) }) && !self.sameID(t, m.keepId) }
                 guard !others.isEmpty else { continue }
                 self.status = String(localized: "\"\(self.topics[keep].title)\" 항목으로 합치는 중…")
                 self.topics[keep].entries += others.flatMap(\.entries)
@@ -508,8 +514,13 @@ final class WikiStore {
         return styleGuide.trimmed.isEmpty ? rules : "\(rules)\n사용자의 정리 스타일 지침(항상 따를 것): \(styleGuide.trimmed)"
     }
 
+    /// 목록에는 짧은 id(앞 8자)만 보내 토큰을 아낀다
+    private func sameID(_ topic: WikiTopic, _ short: String) -> Bool {
+        short.count >= 8 && topic.id.uuidString.hasPrefix(short)
+    }
+
     private func indexJSON() -> String {
-        let rows = topics.map { ["id": $0.id.uuidString, "category": $0.category, "subcategory": $0.subcategory, "title": $0.title] }
+        let rows = topics.map { ["id": String($0.id.uuidString.prefix(8)), "category": $0.category, "subcategory": $0.subcategory, "title": $0.title] }
         let data = (try? JSONSerialization.data(withJSONObject: rows)) ?? Data()
         return String(data: data, encoding: .utf8) ?? "[]"
     }
