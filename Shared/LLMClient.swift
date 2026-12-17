@@ -127,7 +127,7 @@ struct OpenAICompatibleService: LLMClient {
         let bodyData = try JSONSerialization.data(withJSONObject: body)
 
         var lastError: Error = OpenAICompatibleError.badResponse(provider)
-        for attempt in 0..<2 {
+        for attempt in 0..<4 {
             var request = URLRequest(url: URL(string: "\(baseURL)/chat/completions")!)
             request.httpMethod = "POST"
             request.timeoutInterval = 60
@@ -151,8 +151,10 @@ struct OpenAICompatibleService: LLMClient {
                 retry.model = replacement
                 return try await retry.call(prompt, json: json)
             }
-            guard (status == 429 || status >= 500), attempt == 0 else { throw lastError }
-            try await Task.sleep(for: .seconds(2))
+            guard (status == 429 || status >= 500), attempt < 3 else { throw lastError }
+            // 분당 한도에 걸리면 서버가 알려 준 시간만큼 기다렸다가 다시 시도 (최대 40초)
+            let wait = Double((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "retry-after") ?? "") ?? Double(2 * (attempt + 1))
+            try await Task.sleep(for: .seconds(min(max(wait, 1), 40)))
         }
         throw lastError
     }

@@ -163,9 +163,10 @@ final class WikiStore {
         }
     }
 
-    private struct ClassifyResult: Decodable {
+    private struct ClassifiedItem: Decodable {
         let question, content, category, subcategory, title, existingTopicId: String
     }
+    private struct ClassifyResult: Decodable { let items: [ClassifiedItem] }
 
     private func integrate(_ item: InboxItem, gemini: any LLMClient) async throws {
         var item = item
@@ -177,7 +178,7 @@ final class WikiStore {
         if let id = YouTubeTranscript.videoID(in: item.url) ?? (text.count < 500 ? YouTubeTranscript.videoID(in: text) : nil) {
             status = String(localized: "영상 자막을 받는 중…")
             do {
-                let video = try await YouTubeTranscript.fetch(id: id, maxChars: provider == .groq ? 4500 : 12000)
+                let video = try await YouTubeTranscript.fetch(id: id, maxChars: provider == .groq ? 18000 : 30000)
                 videoTitle = video.title
                 text = "영상 제목: \(video.title)\n채널: \(video.channel)\n영상 설명: \(video.description)\n자막:\n\(video.text)"
                 item.url = YouTubeTranscript.watchURL(id)
@@ -201,38 +202,6 @@ final class WikiStore {
             query = GoogleURL.query(from: final.absoluteString)
         }
         guard !text.isEmpty || query != nil else { throw ShareContentError.noContent }
-        func makePrompt(_ limit: Int) -> String {
-        let contentBlock = text.isEmpty
-            ? "공유된 본문이 없다. 위 검색어 질문에 대해 정확히 알려진 사실만으로 content를 직접 작성하라."
-            : "\(isConversation ? (videoTitle != nil ? "공유된 YouTube 영상의 제목·설명·자막이다(여러 구간을 이어 붙여 일부가 생략됐을 수 있다). 영상이 전하는 핵심 내용을 content에 요약하고, 자막의 오타나 말버릇은 바로잡아라." : "공유된 AI 대화다. 주고받은 질문과 답의 핵심을 모두 content에 반영하라.") : "공유된 내용:")\n\(text.prefix(limit))"
-        return """
-        너는 사용자의 개인 MyWiki 편집자다. 아래는 사용자가 Google 검색·AI 답변·웹페이지에서 공유한 내용이다.
-        할 일:
-        1) content: 화면에 섞여 들어온 잔여 문구(예: "AI 개요", "블로그 +3", "더보기", 메뉴, 광고, "무엇이든 물어보세요", 출처 배지)를 지우고 사실 정보만 한국어 위키 문체로 정리하라. 마크다운 기호(#, **)는 쓰지 말고 짧은 문단과 "• " 목록만 사용하라.
-        2) question: 사용자가 궁금했던 것을 한 문장 질문으로 쓰라. 검색어가 있으면 그대로 사용하라.
-        3) 분류: category(큰 분류: 동물, 식물, 과학, 역사, 기술 등), subcategory(세부 분류), title(짧은 위키 표제어, 예: "단풍", "광합성").
-           - 기존 분류명과 의미가 같으면 반드시 기존 이름을 그대로 쓰라. 동의어 분류를 새로 만들지 마라.
-           - 기존 항목 중 같은 대상·개념의 항목이 있으면 existingTopicId에 그 id를, 없으면 빈 문자열을 넣어라.
-        \(styleGuideBlock)
-        검색어: \(query ?? "없음")
-        출처 주소: \(item.url ?? "없음")
-        사용자 메모: \(item.note ?? "없음")
-        기존 항목: \(indexJSON())
-        \(contentBlock)
-        """
-        }
-        // 무료 한도가 작은 제공사(Groq는 분당 8,000토큰)는 본문을 짧게 시작하고, 너무 크다는 오류가 나면 절반씩 줄여 다시 시도한다
-        var limit = provider == .groq ? 4500 : 12000
-        var attempt = 0
-        let r: ClassifyResult
-        while true {
-            do {
-                r = try await gemini.generateJSON(makePrompt(limit), schema: Self.classifySchema, as: ClassifyResult.self)
-                break
-            } catch OpenAICompatibleError.http(_, 413, _) where attempt < 2 {
-                attempt += 1; limit /= 2
-            }
-        }
 
         var sources: [SourceLink] = []
         if let url = item.url {
@@ -246,8 +215,78 @@ final class WikiStore {
                 sources.append(SourceLink(title: String(localized: "Google 검색: \(q)"), url: url))
             }
         }
-        let entry = WikiEntry(question: r.question, content: r.content, sources: sources)
+        let base = provider == .groq ? 4500 : 12000
+        // 긴 글(대화·영상 자막 등)은 토막으로 나눠 차례로 정리해 빠지는 내용이 없게 한다
+        let chunks = text.isEmpty ? [""] : Self.chunks(text, size: base, maxCount: 10)
+        let intro = text.isEmpty
+            ? "공유된 본문이 없다. 위 검색어 질문에 대해 정확히 알려진 사실만으로 content를 직접 작성하라."
+            : (videoTitle != nil ? "공유된 YouTube 영상의 제목·설명·자막이다. 영상이 전하는 내용을 주제별로 정리하고, 자막의 오타나 말버릇은 바로잡아라."
+               : isConversation ? "공유된 AI 대화다. 대화에서 다룬 모든 주제를 빠짐없이 정리하라."
+               : "공유된 내용:")
+        var made = 0
 
+        for (n, chunk) in chunks.enumerated() {
+            if chunks.count > 1 { status = String(localized: "내용 정리 중… (\(n + 1)/\(chunks.count))") }
+            func makePrompt(_ limit: Int) -> String {
+                """
+                너는 사용자의 개인 MyWiki 편집자다. 아래는 사용자가 Google 검색·AI 답변·대화·영상·웹페이지에서 공유한 내용이다.
+                할 일:
+                1) 내용에 서로 다른 주제가 여러 개면 주제마다 items에 항목을 따로 만들어라. 하나의 주제만 있으면 항목은 하나다. 빠뜨리는 주제가 없게 하라.
+                2) 항목마다 content: 화면에 섞여 들어온 잔여 문구(예: "AI 개요", "블로그 +3", "더보기", 메뉴, 광고, "무엇이든 물어보세요", 출처 배지)를 지우고 사실 정보만 한국어 위키 문체로 정리하라. 마크다운 기호(#, **)는 쓰지 말고 짧은 문단과 "• " 목록만 사용하라.
+                3) 항목마다 question: 사용자가 궁금했던 것을 한 문장 질문으로 쓰라. 검색어가 있으면 그대로 사용하라.
+                4) 항목마다 분류: category(대분류: 동물, 식물, 과학, 역사, 기술, 관광 등), subcategory(중분류), title(소분류 = 짧은 위키 표제어, 예: "단풍", "광합성").
+                   - 기존 분류명과 의미가 같으면 반드시 기존 이름을 그대로 쓰라. 동의어 분류를 새로 만들지 마라.
+                   - 기존 항목 중 같은 대상·개념의 항목이 있으면 existingTopicId에 그 id를, 없으면 빈 문자열을 넣어라.
+                \(styleGuideBlock)
+                검색어: \(query ?? "없음")
+                출처 주소: \(item.url ?? "없음")
+                사용자 메모: \(item.note ?? "없음")
+                기존 항목: \(indexJSON())
+                \(chunks.count > 1 ? "아래는 긴 글의 \(n + 1)/\(chunks.count) 부분이다. 이 부분에 있는 주제만 정리하라.\n" : "")\(intro)
+                \(chunk.prefix(limit))
+                """
+            }
+            // 무료 한도가 작은 제공사(Groq는 분당 8,000토큰)에서 "너무 크다(413)"가 나면 절반씩 줄여 다시 시도
+            var limit = base
+            var attempt = 0
+            let result: ClassifyResult
+            while true {
+                do {
+                    result = try await gemini.generateJSON(makePrompt(limit), schema: Self.classifySchema, as: ClassifyResult.self)
+                    break
+                } catch OpenAICompatibleError.http(_, 413, _) where attempt < 2 {
+                    attempt += 1; limit /= 2
+                }
+            }
+            for r in result.items where !r.title.trimmed.isEmpty && !r.content.trimmed.isEmpty {
+                try await apply(r, sources: sources, gemini: gemini)
+                made += 1
+            }
+        }
+        if made > 1 { lastResult = String(localized: "\(made)개 항목으로 나눠 정리했습니다") }
+        if made == 0 { throw ShareContentError.noContent }
+    }
+
+    /// 단락 경계에서 size 글자 안팎으로 나눈다 (너무 길면 앞쪽 maxCount토막만)
+    private static func chunks(_ text: String, size: Int, maxCount: Int) -> [String] {
+        var result: [String] = []
+        var current = ""
+        for paragraph in text.split(separator: "\n", omittingEmptySubsequences: true) {
+            var p = Substring(paragraph)
+            while p.count > size { // 단락 하나가 너무 길면 강제로 자른다
+                if !current.isEmpty { result.append(current); current = "" }
+                result.append(String(p.prefix(size))); p = p.dropFirst(size)
+            }
+            if current.count + p.count + 1 > size, !current.isEmpty { result.append(current); current = "" }
+            current += (current.isEmpty ? "" : "\n") + p
+        }
+        if !current.isEmpty { result.append(current) }
+        return Array(result.prefix(maxCount))
+    }
+
+    /// 분류된 항목 하나를 사전에 넣는다 (같은 항목이 있으면 합침)
+    private func apply(_ r: ClassifiedItem, sources: [SourceLink], gemini: any LLMClient) async throws {
+        let entry = WikiEntry(question: r.question, content: r.content, sources: sources)
         if let idx = topics.firstIndex(where: { $0.id.uuidString == r.existingTopicId }) {
             status = String(localized: "\"\(topics[idx].title)\" 항목에 합치는 중…")
             topics[idx].entries.append(entry)
@@ -484,8 +523,12 @@ final class WikiStore {
     private static let str: [String: Any] = ["type": "STRING"]
     private static let classifySchema: [String: Any] = [
         "type": "OBJECT",
-        "properties": ["question": str, "content": str, "category": str, "subcategory": str, "title": str, "existingTopicId": str],
-        "required": ["question", "content", "category", "subcategory", "title", "existingTopicId"]
+        "properties": ["items": ["type": "ARRAY", "items": [
+            "type": "OBJECT",
+            "properties": ["question": str, "content": str, "category": str, "subcategory": str, "title": str, "existingTopicId": str],
+            "required": ["question", "content", "category", "subcategory", "title", "existingTopicId"]
+        ]]],
+        "required": ["items"]
     ]
     private static let feedbackSchema: [String: Any] = [
         "type": "OBJECT",

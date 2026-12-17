@@ -7,6 +7,7 @@
 - 앱 표시 이름 MyWiki(ASC 이름 변경은 사용자 확인 후). 탭: 사전·최근·시사·검색(설정은 ⋯/톱니), 웜 아이보리 배경. GitHub outinletter/mywiki `ios-app`(main은 별도 MkDocs 프로젝트라 건드리지 않음).
 - 질문 목록 저장(＋ → 질문 목록, 홈 검색창) → 오프라인이면 대기, 연결 시 LLM이 정리. 시사 탭(위키백과 피드, 3시간마다). 카드 안 관련 검색, AI 대화 공유 링크 읽기(`Shared/ConversationPage.swift`, 실제 링크 미검증), 부분 선택 복사·목록 길게 눌러 복사, 고유명사 영문 병기(새 정리분부터), 아이콘 돋보기+북마크.
 - YouTube 링크 → 자막으로 정리(`Shared/YouTubeTranscript.swift`, 비공식 Android InnerTube — 주소가 바뀌면 깨질 수 있음, 자막 없는 영상은 대기열에 남김), 질문 기록은 접이식. 설치함, 영상 공유 흐름은 기기 확인 전.
+- 긴 공유(대화·영상·글)는 토막(Groq 4,500자/그 외 12,000자, 최대 10)으로 나눠 주제별 여러 항목(대›중›소=category›subcategory›title)으로 정리, Groq 429는 retry-after만큼 기다려 재시도. 기기 확인 전.
 - 제공사 4종(Groq 기본·Gemini·ChatGPT·Claude) 추가·아이폰 설치. 최근 수정: 관광 소분류=도시, 홈 소분류 묶음, 상태 표시줄 겹침. **TestFlight는 1.0(3)까지(위 변경 미포함), 대부분 기기 확인 전.**
 
 ## 다음 할 일
