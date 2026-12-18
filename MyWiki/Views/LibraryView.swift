@@ -249,7 +249,7 @@ struct LibraryView: View {
 
     private var categoryChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+            HStack(spacing: 14) {
                 CategoryChip(name: String(localized: "전체"), icon: "square.grid.2x2",
                              tint: Theme.accent.opacity(0.15), ink: Theme.accent,
                              count: store.topics.count, selected: selectedCategory == nil) {
@@ -366,7 +366,7 @@ private struct HeaderBackground: View {
     }
 }
 
-/// 분류 칩: 아이콘 + 이름 + 개수
+/// 분류 탭: 글자 + 개수, 고른 것은 진한 글자와 파란 밑줄 (배경 없이 가볍게)
 private struct CategoryChip: View {
     let name: String
     let icon: String
@@ -378,22 +378,18 @@ private struct CategoryChip: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: icon)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ink)
-                    .frame(width: 38, height: 38)
-                HStack(spacing: 6) {
-                    Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(selected ? Theme.accent : .primary)
-                    Text("\(count)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                .lineLimit(1)
+            HStack(spacing: 5) {
+                Text(name).font(.subheadline.weight(.semibold))
+                Text("\(count)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
             }
-            .padding(.leading, 6).padding(.trailing, 16).padding(.vertical, 3)
-            .frame(minHeight: 44)
-            .background(selected ? Theme.accent.opacity(0.1) : Theme.surface, in: .capsule)
-            .overlay(Capsule().strokeBorder(selected ? Theme.accent.opacity(0.5) : .clear, lineWidth: 1.5))
-            .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
+            .foregroundStyle(selected ? Color.primary : Color.secondary)
+            .lineLimit(1)
+            .padding(.horizontal, 4)
+            .frame(minHeight: 44)   // 터치 영역 44pt
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(selected ? Theme.accent : .clear).frame(height: 2.5).padding(.bottom, 5)
+            }
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
